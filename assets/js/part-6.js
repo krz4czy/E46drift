@@ -1,12 +1,17 @@
 "use strict";
-/* E46 DRIFT — cały Jawor + Piotrowice z OpenStreetMap (assets/map-data.js,
+/* REJON REJSING — Jawor + Piotrowice + Chełmiec/Kolonia Chełmiec/Jerzyków
+   z OpenStreetMap (assets/map-data.js,
    dane pobrane 2026-12-31): wszystkie ulice, budynki, sklepy, firmy, kościoły,
    rzeki, stawy, parki, parkingi, przejścia i pasy. Skala mapy 0,78.
    TEREN: prawdziwe wysokości DEM (assets/terrain.js) — dolina Nysy Szalonej,
    podjazd do Piotrowic (dom 222 m n.p.m.), wzgórza Pogórza Kaczawskiego.
    FIZYKA: silnik RWD (assets/physics.js) — napęd tylko na tył, dyferencjał
    z blokadą, opony z krzywą przyczepności, przeniesienie masy, kontra.
-   GRAFIKA: three.js, ACES, miękkie cienie, niebo ze słońcem, mgła, woda. */
+   SILNIK: three.js r186 (MIT, darmowy) — WebGL2, ACES, miękkie cienie,
+   post-processing EffectComposer + UnrealBloom (nocne światła, neony),
+   instancjonowanie modeli budynków Kenney City Kit (CC0), tekstury
+   otoczenia PBR z ambientCG (CC0): asfalt, trawa, dachówka, kostka,
+   beton, tynk, cegła, żwir (assets/tex). */
 window.addEventListener("error",function(e){var d=document.getElementById("err");if(d){d.classList.remove("hidden");d.textContent="Błąd: "+(e.message||e.error);}});
 var $=function(id){return document.getElementById(id);};
 var clamp=function(v,a,b){return v<a?a:(v>b?b:v);};
@@ -67,17 +72,64 @@ function resize(){
   var vs=viewportSize();
   if(!vs.w||!vs.h)return;
   viewW=vs.w;viewH=vs.h;
-  renderer.setPixelRatio(QUALITY[quality].pr);
+  /* menu: tańszy render (spawn w centrum Jawora = gęsta scena);
+     pełna rozdzielczość wraca przy starcie jazdy */
+  var pr=QUALITY[quality].pr;
+  if(typeof gameState==="undefined"||gameState==="menu")pr=Math.min(pr,window.__softwareGL?0.5:0.65);
+  renderer.setPixelRatio(pr);
   renderer.setSize(vs.w,vs.h,false);
   canvas.style.width=vs.w+"px";
   canvas.style.height=vs.h+"px";
   camera.aspect=vs.w/vs.h;camera.updateProjectionMatrix();
+  if(composer){composer.setPixelRatio(pr);composer.setSize(vs.w,vs.h);}
 }
 /* iOS potrafi zmienić widoczny obszar bez zdarzenia resize (zwijany
    pasek adresu, obrót ekranu) — tania kontrola co klatkę łapie to od razu */
 function ensureViewportSize(){
   var vs=viewportSize();
   if(vs.w!==viewW||vs.h!==viewH)resize();
+}
+/* Post-processing silnika: EffectComposer + UnrealBloom + OutputPass.
+   Bloom tylko na jasnych źródłach (lampy, neony, słońce, światła aut),
+   próg wysoki, siła rośnie nocą. Jakość low / software GL = render wprost. */
+var composer=null,bloomPass=null,composerTried=false;
+function setupComposer(){
+  if(composer||composerTried)return;
+  composerTried=true; /* jedna próba: błąd nie może zapętlić klatek */
+  if(!THREE.EffectComposer||!THREE.UnrealBloomPass||!THREE.OutputPass)return;
+  try{
+    var rt=new THREE.WebGLRenderTarget(viewW||innerWidth,viewH||innerHeight,
+      {samples:4,type:THREE.HalfFloatType});
+    composer=new THREE.EffectComposer(renderer,rt);
+    composer.addPass(new THREE.RenderPass(scene,camera));
+    bloomPass=new THREE.UnrealBloomPass(
+      new THREE.Vector2(viewW||innerWidth,viewH||innerHeight),0.32,0.55,0.82);
+    composer.addPass(bloomPass);
+    composer.addPass(new THREE.OutputPass());
+    composer.setPixelRatio(QUALITY[quality].pr);
+    composer.setSize(viewW||innerWidth,viewH||innerHeight);
+  }catch(e){composer=null;bloomPass=null;}
+}
+var renderMsAcc=0,renderMsN=0;
+function renderScene(){
+  var t0=performance.now();
+  if(quality!=="low"&&!window.__softwareGL&&gameState!=="menu"&&!window.__noBloom){
+    if(!composer)setupComposer();
+    if(composer){
+      try{composer.render();}
+      catch(e){composer=null;bloomPass=null;renderer.render(scene,camera);}
+    }else renderer.render(scene,camera);
+  }else renderer.render(scene,camera);
+  /* wolny GPU (np. render programowy): zejdź do low, zanim menu zawiśnie */
+  if(quality!=="low"&&initDone){
+    renderMsAcc+=performance.now()-t0;renderMsN++;
+    if(renderMsN>=12){
+      if(renderMsAcc/renderMsN>70){
+        quality="low";perfDropped=true;sun.castShadow=false;resize();
+      }
+      renderMsAcc=0;renderMsN=0;
+    }
+  }
 }
 window.addEventListener("resize",resize);
 window.addEventListener("orientationchange",function(){setTimeout(resize,60);setTimeout(resize,350);});
@@ -102,7 +154,7 @@ var grassTex=makeTex(256,256,function(g,w,h){
   g.fillStyle="#3e5c2b";g.fillRect(0,0,w,h);
   for(var i=0;i<7000;i++){var v=rand(0,1);g.fillStyle=v<0.5?"#3f5c2a":(v<0.85?"#517239":"#628548");g.fillRect(Math.random()*w,Math.random()*h,2,3);}
 },true);
-grassTex.repeat.set(220,220);
+/* UV terenu liczone w metrach (x/5) — repeat 1:1 dla tekstury PBR */
 /* Fasady: kafel 12x12 m = 4 kondygnacje x 4 osie okien (siatka wspólna
    z teksturą świecących okien). Cztery typy: dom, kamienica, blok, hala. */
 function facadeBase(g,bg,noise){
@@ -246,6 +298,40 @@ var softTex=makeTex(64,64,function(g,w,h){
   grd.addColorStop(0,"rgba(255,255,255,0.9)");grd.addColorStop(0.55,"rgba(255,255,255,0.38)");grd.addColorStop(1,"rgba(255,255,255,0)");
   g.fillStyle=grd;g.fillRect(0,0,w,h);
 });
+/* ---------- tekstury otoczenia PBR (ambientCG, CC0) ----------
+   Ładowane asynchronicznie z assets/tex (512 px): do czasu wczytania
+   działają tekstury canvas, potem materiały dostają map/normal/rough
+   z prawdziwych zdjęć. Rejestracja: pbrTex(plik, callback) albo
+   applyPBR(material, {map,normal,rough,repeat,normalScale}). */
+var PBR_CACHE={};
+function pbrTex(file,srgb,cb){
+  var key=file+(srgb?"|s":"|l");
+  if(PBR_CACHE[key]){cb(PBR_CACHE[key]);return;}
+  new THREE.TextureLoader().load("assets/tex/"+file,function(t){
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=8;
+    if(srgb)t.colorSpace=THREE.SRGBColorSpace;
+    PBR_CACHE[key]=t;cb(t);
+  },undefined,function(){/* brak pliku = zostaje canvas, gra działa dalej */});
+}
+function applyPBR(mat,opt){
+  if(!mat||window.__softwareGL||window.__noPBR)return;
+  function set(slot,file,srgb){
+    if(!file)return;
+    pbrTex(file,srgb,function(t){
+      var tx=t;
+      if(opt.repeat&&(opt.repeat[0]!==1||opt.repeat[1]!==1)){
+        tx=t.clone();tx.needsUpdate=true;
+        tx.repeat.set(opt.repeat[0],opt.repeat[1]);
+      }
+      mat[slot]=tx;mat.needsUpdate=true;
+    });
+  }
+  set("map",opt.map,true);
+  set("normalMap",opt.normal,false);
+  set("roughnessMap",opt.rough,false);
+  if(opt.normalScale&&mat.normalScale)mat.normalScale.set(opt.normalScale,opt.normalScale);
+}
 function textSprite(text,opts){
   opts=opts||{};
   var fs=44,pad=18;
@@ -271,7 +357,7 @@ var MAP=window.MAPDATA;
    budynków stojących przy drodze (budynki "na drodze"). */
 var ROAD_W={motorway:11,motorway_link:6.5,trunk:10,primary:9,secondary:8,tertiary:7.2,unclassified:6,residential:5.8,living_street:4.8,service:3.6,pedestrian:5.5};
 var SIDEWALK_W=1.4;
-var WORLD={minX:-5650,maxX:2950,minZ:-5200,maxZ:2450}; /* z DK3/S3 i Pieprzykiem */
+var WORLD={minX:-6400,maxX:2950,minZ:-5200,maxZ:2450}; /* + Kalwaria na Górzcu */ /* z DK3/S3 i Pieprzykiem */
 /* ===== TEREN (DEM) — wysokość wszędzie, nie płaska mapa ===== */
 function groundY(x,z){return Terrain.height(x,z);}
 function groundElev(x,z){return Terrain.elevation(x,z);}
@@ -475,7 +561,7 @@ function pushQuadY(A,p1,p2,p3,p4,u1,u2,v,col){
   }
 }
 function pushTriY(A,p1,p2,p3,col){
-  [p1,p2,p3].forEach(function(p){A.pos.push(p[0],p[1],p[2]);A.uv.push(p[0]/7,p[2]/7);A.col.push(col.r,col.g,col.b);});
+  [p1,p2,p3].forEach(function(p){A.pos.push(p[0],p[1],p[2]);A.uv.push(p[0]/4.5,p[2]/4.5);A.col.push(col.r,col.g,col.b);});
   A.idx.push(A.n,A.n+2,A.n+1);A.n+=3;
 }
 var tileMeshes=[]; /* kafle mapy: widoczne tylko w promieniu ~1 km od gracza */
@@ -493,7 +579,9 @@ function arraysToMesh(A,mat,y){
 }
 
 var roadMat=new THREE.MeshStandardMaterial({map:asphaltTex,vertexColors:true,roughness:0.94,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+applyPBR(roadMat,{map:"asphalt.jpg",normal:"asphalt-normal.jpg",rough:"asphalt-rough.jpg",normalScale:0.55});
 var walkMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+applyPBR(walkMat,{map:"paving.jpg",normal:"paving-normal.jpg",normalScale:0.5});
 var dashMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
 
 function tileArr(map,x,z,size){
@@ -739,7 +827,7 @@ function buildRoads(){
         });
       }
       pushQuadY(road,[ax+nx*hw,yA,az+nz*hw],[ax-nx*hw,yA,az-nz*hw],
-        [bx-nx*hw,yB,bz-nz*hw],[bx+nx*hw,yB,bz+nz*hw],dist/7,(dist+len)/7,w/7,surfC);
+        [bx-nx*hw,yB,bz-nz*hw],[bx+nx*hw,yB,bz+nz*hw],dist/4.5,(dist+len)/4.5,w/4.5,surfC);
       /* linie krawędziowe + środkowa/pasów wg lanes i oneway */
       if(r.t!=="pedestrian"&&r.t!=="service"){
         var e1=hw-0.26,ew=main?0.20:0.15;
@@ -932,9 +1020,11 @@ function buildRoads(){
     }
   });
   var concMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9,side:THREE.DoubleSide});
+  applyPBR(concMat,{map:"concrete.jpg",normal:"concrete-normal.jpg",normalScale:0.4});
   var railMat2=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.38,metalness:0.75,side:THREE.DoubleSide});
-  var embMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide,
+  var embMat=new THREE.MeshStandardMaterial({map:grassTex,vertexColors:true,roughness:1,side:THREE.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1});
+  applyPBR(embMat,{map:"grass.jpg",normal:"grass-normal.jpg",normalScale:0.35});
   Object.keys(embT).forEach(function(k){arraysToMesh(embT[k],embMat,0).renderOrder=0;});
   Object.keys(walkT).forEach(function(k){arraysToMesh(walkT[k],walkMat,0).renderOrder=1;});
   Object.keys(roadT).forEach(function(k){arraysToMesh(roadT[k],roadMat,0).renderOrder=3;});
@@ -1033,7 +1123,7 @@ function nearestRoadSeg(x,z,maxD,yHint){
 }
 /* ścieżki, chodniki, drogi gruntowe, parkingi z obrysów OSM */
 function buildPathsAndParking(){
-  var pathT={},parkT={},lineT={};
+  var pathT={},trackT={},parkT={},lineT={};
   var cFoot=new THREE.Color(0x9aa0a3),cCycle=new THREE.Color(0x9c4a3c),cTrack=new THREE.Color(0x8a7350),
       cPark=new THREE.Color(0x565b61),cLine=new THREE.Color(0xe8ecee);
   (MAP.paths||[]).forEach(function(r){
@@ -1045,7 +1135,8 @@ function buildPathsAndParking(){
       var a=r.p[i],b=r.p[i+1],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
       if(len<0.4)continue;
       var nx=-dz/len,nz=dx/len,hw=w/2;
-      var A=tileArr(pathT,(a[0]+b[0])/2,(a[1]+b[1])/2);
+      var isTrack=(r.t==="track"||r.t==="path")&&r.surf!=="asphalt"&&r.surf!=="paving_stones";
+      var A=tileArr(isTrack?trackT:pathT,(a[0]+b[0])/2,(a[1]+b[1])/2);
       var py=r.bridge?0.55:0.09;
       pushQuad(A,[a[0]+nx*hw,py,a[1]+nz*hw],[a[0]-nx*hw,py,a[1]-nz*hw],
         [b[0]-nx*hw,py,b[1]-nz*hw],[b[0]+nx*hw,py,b[1]+nz*hw],0,len/3,1,col);
@@ -1080,7 +1171,13 @@ function buildPathsAndParking(){
     }
   });
   Object.keys(pathT).forEach(function(k){arraysToMesh(pathT[k],walkMat,0).renderOrder=1;});
+  /* drogi polne i leśne: ubity grunt/żwir, koleiny w kolorze ziemi */
+  var dirtMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  applyPBR(dirtMat,{map:"gravel.jpg",normal:"gravel-normal.jpg",normalScale:0.7});
+  Object.keys(trackT).forEach(function(k){arraysToMesh(trackT[k],dirtMat,0).renderOrder=1;});
   var parkMat=new THREE.MeshStandardMaterial({map:asphaltTex,vertexColors:true,roughness:0.96,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-3});
+  applyPBR(parkMat,{map:"asphalt.jpg",normal:"asphalt-normal.jpg",rough:"asphalt-rough.jpg",normalScale:0.5});
   Object.keys(parkT).forEach(function(k){arraysToMesh(parkT[k],parkMat,0).renderOrder=2;});
   Object.keys(lineT).forEach(function(k){var m=arraysToMesh(lineT[k],dashMat,0);m.receiveShadow=false;m.renderOrder=4;});
 }
@@ -1100,7 +1197,7 @@ function triangulateInto(A,pts,y,col,flatY,maxE){
     }
     var base=A.n;
     [a,b,c].forEach(function(p){
-      A.pos.push(p[0],Y(p[0],p[1]),p[1]);A.uv.push(p[0]/18,p[1]/18);A.col.push(col.r,col.g,col.b);
+      A.pos.push(p[0],Y(p[0],p[1]),p[1]);A.uv.push(p[0]/6,p[1]/6);A.col.push(col.r,col.g,col.b);
     });
     A.idx.push(base,base+2,base+1);A.n+=3;
   }
@@ -1127,6 +1224,10 @@ function facadeMat(tex){
   return new THREE.MeshStandardMaterial({map:tex,emissiveMap:windowsGlowTex,emissive:0xffc37a,emissiveIntensity:0,vertexColors:true,roughness:0.92,metalness:0});
 }
 var buildingMats={house:facadeMat(houseTex),tenement:facadeMat(tenementTex),block:facadeMat(blockTex),ind:facadeMat(indTex)};
+applyPBR(buildingMats.house,{normal:"plaster-normal.jpg",repeat:[5,5],normalScale:0.35});
+applyPBR(buildingMats.tenement,{normal:"brick-normal.jpg",repeat:[6,6],normalScale:0.45});
+applyPBR(buildingMats.block,{normal:"concrete-normal.jpg",repeat:[4,4],normalScale:0.35});
+applyPBR(buildingMats.ind,{normal:"concrete-normal.jpg",repeat:[5,5],normalScale:0.4});
 var buildingMat=buildingMats.tenement; /* zgodność: nocne świecenie okien ustawia wszystkie */
 
 /* --- geometria budynków: obrys OSM odsunięty od jezdni i chodnika --- */
@@ -1240,9 +1341,14 @@ function pushBuildingOffRoad(pts,area){
   return{pts:pts,shifted:shifted,clear:hit2?hit2.clear:99};
 }
 
+var modelPlacements=[]; /* domy/sklepy zastępowane modelami Kenney (CC0) */
+var modelFallbackMeshes={house:[],ind:[]};
 function buildBuildings(){
   if(!roadClearGrid)buildRoadClearGrid();
   var wallsT={house:{},tenement:{},block:{},ind:{}},roofsT={},trimT={};
+  /* bryły OSM dla budynków z modelem: widoczne tylko do czasu wczytania
+     GLB (albo na stałe, gdyby model się nie pobrał) */
+  var fbT={house:{walls:{},roofs:{},trim:{}},ind:{walls:{},roofs:{},trim:{}}};
   var stats={total:0,shifted:0,skipped:0,onRoad:0,balconies:0,byStyle:{}};
   window.__bldStats=stats;
   MAP.buildings.forEach(function(b,bi){
@@ -1300,7 +1406,45 @@ function buildBuildings(){
     }
     h=clamp(h,2.5,26);
     var BY=groundY(cx,cz); /* budynek stoi na terenie, fundament 1,4 m pod ziemię */
-    var walls=tileArr(wallsT[style],cx,cz,1200),roofs=tileArr(roofsT,cx,cz,1200),trim=tileArr(trimT,cx,cz,1200);
+    /* --- lokalny układ obrysu (najdłuższa krawędź) --- */
+    var ang=0,bestLen=0,bestEdge=null;
+    for(var i3=0;i3<pts.length;i3++){
+      var a3=pts[i3],c3=pts[(i3+1)%pts.length];
+      var l3=Math.hypot(c3[0]-a3[0],c3[1]-a3[1]);
+      if(l3>bestLen){bestLen=l3;ang=Math.atan2(c3[1]-a3[1],c3[0]-a3[0]);bestEdge=[a3,c3];}
+    }
+    var ca=Math.cos(-ang),sa=Math.sin(-ang);
+    var lx0=1e9,lx1=-1e9,lz0=1e9,lz1=-1e9;
+    pts.forEach(function(p){
+      var rx=p[0]-cx,rz=p[1]-cz,tx=rx*ca-rz*sa,tz=rx*sa+rz*ca;
+      lx0=Math.min(lx0,tx);lx1=Math.max(lx1,tx);lz0=Math.min(lz0,tz);lz1=Math.max(lz1,tz);
+    });
+    var rectW=lx1-lx0,rectD=lz1-lz0,rectArea=rectW*rectD;
+    var rectish=rectArea>0&&area/rectArea>0.62&&Math.min(rectW,rectD)>3.4;
+    var longSide=Math.max(rectW,rectD),shortSide0=Math.min(rectW,rectD);
+    /* --- model Kenney zamiast bryły: domy jednorodzinne i małe sklepy --- */
+    var useModel=null;
+    if(rectish&&!b.n&&hash(bi*1.37+4)<0.74){
+      if(style==="house"&&area>=55&&area<=270&&longSide>=7&&longSide<=18.5&&
+         shortSide0>=5.5&&shortSide0<=14.5&&longSide/shortSide0<2.2)useModel="sub";
+      else if(style==="ind"&&(k==="retail"||k==="commercial")&&area>=90&&area<=460&&
+         longSide>=9&&longSide<=24&&shortSide0>=7&&longSide/shortSide0<2.4)useModel="com";
+    }
+    if(useModel){
+      var longAng=rectW>=rectD?ang:ang+Math.PI/2;
+      var segNear=roadClearanceInfo(cx,cz);
+      var flip=false;
+      if(segNear&&segNear.seg&&segNear.d<130){
+        var fx=-Math.sin(longAng),fz=Math.cos(longAng);
+        if(fx*(segNear.qx-cx)+fz*(segNear.qz-cz)<0)flip=true; /* front do drogi */
+      }
+      modelPlacements.push({kind:useModel,x:cx,z:cz,y:BY,ang:longAng,flip:flip,
+        w:longSide,d:shortSide0,seed:bi});
+      stats.models=(stats.models||0)+1;
+    }
+    var walls=useModel?tileArr(fbT[style].walls,cx,cz,1200):tileArr(wallsT[style],cx,cz,1200);
+    var roofs=useModel?tileArr(fbT[style].roofs,cx,cz,1200):tileArr(roofsT,cx,cz,1200);
+    var trim=useModel?tileArr(fbT[style].trim,cx,cz,1200):tileArr(trimT,cx,cz,1200);
     var palette=WALL_COLORS[style];
     var wallC=new THREE.Color(palette[Math.floor(rnd2*palette.length)]).offsetHSL(0,0,(rnd3-0.5)*0.045);
     if(b.col){try{wallC=new THREE.Color(b.col);}catch(e){}}
@@ -1350,21 +1494,6 @@ function buildBuildings(){
       strip(0.55,2.5,0.06,new THREE.Color(0x3a4149)); /* wejścia do klatek */
     if(style==="tenement"||style==="block")
       strip(h-0.42,h-0.04,0.1,wallC.clone().offsetHSL(0,0,0.09));
-    /* --- lokalny układ obrysu (najdłuższa krawędź) --- */
-    var ang=0,bestLen=0,bestEdge=null;
-    for(var i3=0;i3<pts.length;i3++){
-      var a3=pts[i3],c3=pts[(i3+1)%pts.length];
-      var l3=Math.hypot(c3[0]-a3[0],c3[1]-a3[1]);
-      if(l3>bestLen){bestLen=l3;ang=Math.atan2(c3[1]-a3[1],c3[0]-a3[0]);bestEdge=[a3,c3];}
-    }
-    var ca=Math.cos(-ang),sa=Math.sin(-ang);
-    var lx0=1e9,lx1=-1e9,lz0=1e9,lz1=-1e9;
-    pts.forEach(function(p){
-      var rx=p[0]-cx,rz=p[1]-cz,tx=rx*ca-rz*sa,tz=rx*sa+rz*ca;
-      lx0=Math.min(lx0,tx);lx1=Math.max(lx1,tx);lz0=Math.min(lz0,tz);lz1=Math.max(lz1,tz);
-    });
-    var rectW=lx1-lx0,rectD=lz1-lz0,rectArea=rectW*rectD;
-    var rectish=rectArea>0&&area/rectArea>0.62&&Math.min(rectW,rectD)>3.4;
     var cb=Math.cos(ang),sb=Math.sin(ang);
     function W(tx,tz,y){return[cx+tx*cb-tz*sb,BY+y,cz+tx*sb+tz*cb];}
     function tri(p1,p2,p3,col,uvs){
@@ -1518,6 +1647,7 @@ function buildBuildings(){
     }
   });
   var roofMatB=new THREE.MeshStandardMaterial({map:roofTileTex,vertexColors:true,roughness:0.95,side:THREE.DoubleSide});
+  applyPBR(roofMatB,{map:"roof.jpg",normal:"roof-normal.jpg",normalScale:0.8});
   var trimMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.9,side:THREE.DoubleSide});
   Object.keys(wallsT).forEach(function(style){
     Object.keys(wallsT[style]).forEach(function(k){
@@ -1530,6 +1660,122 @@ function buildBuildings(){
   Object.keys(trimT).forEach(function(k){
     var tm=arraysToMesh(trimT[k],trimMat,0);tm.castShadow=false; /* balkony/cokoły bez cienia = szybciej na telefonie */
   });
+  ["house","ind"].forEach(function(st){
+    Object.keys(fbT[st].walls).forEach(function(k){
+      var wm=arraysToMesh(fbT[st].walls[k],buildingMats[st],0);wm.castShadow=true;
+      modelFallbackMeshes[st].push(wm);
+    });
+    Object.keys(fbT[st].roofs).forEach(function(k){
+      var rm=arraysToMesh(fbT[st].roofs[k],roofMatB,0);rm.castShadow=true;
+      modelFallbackMeshes[st].push(rm);
+    });
+    Object.keys(fbT[st].trim).forEach(function(k){
+      modelFallbackMeshes[st].push(arraysToMesh(fbT[st].trim[k],trimMat,0));
+    });
+  });
+}
+
+/* ---------- modele budynków Kenney City Kit (CC0) ----------
+   Domy (Suburban) i małe budynki handlowe (Commercial) jako
+   InstancedMesh na prawdziwych obrysach OSM: skala dopasowana do
+   obrysu, front do drogi, dach w polskiej palecie (przefarbowany
+   atlas colormap: terakota/grafit/brąz/zieleń). Kafle co 1000 m
+   chowają się jak reszta mapy (tileMeshes). */
+var KENNEY_MODELS={
+  sub:["a","c","g","h","i","j","k","r"].map(function(t){
+    return "assets/models/suburban/building-type-"+t+".glb";}),
+  com:["a","b","c","e"].map(function(t){
+    return "assets/models/commercial/building-"+t+".glb";})
+};
+function loadKenneyBuildings(){if(window.__noKenney)return;
+  if(!THREE.GLTFLoader||!modelPlacements.length)return;
+  var loader=new THREE.GLTFLoader();
+  var atlasTex={sub:[],com:[]};
+  ["sub","com"].forEach(function(kind){
+    for(var v=0;v<4;v++){
+      (function(kind,v){
+        new THREE.TextureLoader().load(
+          "assets/models/"+(kind==="sub"?"suburban":"commercial")+"/Textures/colormap-"+v+".png",
+          function(t){
+            t.flipY=false;t.colorSpace=THREE.SRGBColorSpace;
+            t.magFilter=THREE.NearestFilter;t.anisotropy=4;
+            atlasTex[kind][v]=t;
+          });
+      })(kind,v);
+    }
+  });
+  var loaded={sub:0,com:0},failed={sub:0,com:0};
+  var templates={sub:{},com:{}};
+  function maybeFinish(kind){
+    if(loaded[kind]+failed[kind]<KENNEY_MODELS[kind].length)return;
+    if(!loaded[kind])return; /* wszystkie padły: bryły OSM zostają */
+    instanceKenney(kind,templates[kind],atlasTex[kind]);
+    var st=kind==="sub"?"house":"ind";
+    modelFallbackMeshes[st].forEach(function(m){m.visible=false;});
+  }
+  ["sub","com"].forEach(function(kind){
+    KENNEY_MODELS[kind].forEach(function(url,mi){
+      loader.load(url,function(gltf){
+        var mesh=null;
+        gltf.scene.traverse(function(o){if(o.isMesh&&!mesh)mesh=o;});
+        if(mesh){
+          mesh.geometry.computeBoundingBox();
+          var bb=mesh.geometry.boundingBox;
+          templates[kind][mi]={geo:mesh.geometry,
+            size:new THREE.Vector3(bb.max.x-bb.min.x,bb.max.y-bb.min.y,bb.max.z-bb.min.z),
+            minY:bb.min.y};
+          loaded[kind]++;
+        }else failed[kind]++;
+        maybeFinish(kind);
+      },undefined,function(){failed[kind]++;maybeFinish(kind);});
+    });
+  });
+}
+function instanceKenney(kind,templates,atlas){
+  var list=modelPlacements.filter(function(p){return p.kind===kind;});
+  var modelIdx=Object.keys(templates).map(Number);
+  if(!list.length||!modelIdx.length)return;
+  var groups={};
+  list.forEach(function(p){
+    var mi=modelIdx[Math.floor(hash(p.seed*2.91+7)*modelIdx.length)];
+    var variant=Math.floor(hash(p.seed*5.13+3)*4);
+    var tile=Math.floor(p.x/1000)+","+Math.floor(p.z/1000);
+    var key=tile+"|"+mi+"|"+variant;
+    (groups[key]=groups[key]||{mi:mi,variant:variant,items:[]}).items.push(p);
+  });
+  var dummy=new THREE.Object3D(),count=0;
+  Object.keys(groups).forEach(function(key){
+    var g=groups[key],tpl=templates[g.mi];
+    var mat=new THREE.MeshStandardMaterial({roughness:0.86,metalness:0});
+    if(atlas[g.variant])mat.map=atlas[g.variant];
+    else{ /* atlas jeszcze się ładuje: podepnij, jak dojdzie */
+      var tries=0,iv=setInterval(function(){
+        if(atlas[g.variant]){mat.map=atlas[g.variant];mat.needsUpdate=true;clearInterval(iv);}
+        else if(++tries>40)clearInterval(iv);
+      },250);
+    }
+    var im=new THREE.InstancedMesh(tpl.geo,mat,g.items.length);
+    im.castShadow=!window.__softwareGL;im.receiveShadow=true;
+    var cx=0,cz=0;
+    g.items.forEach(function(p,i){
+      var sx=Math.max(2,(p.w-0.4))/tpl.size.x;
+      var sz=Math.max(2,(p.d-0.4))/tpl.size.z;
+      var sy=(sx+sz)/2*(0.94+hash(p.seed*7.7)*0.14);
+      if(kind==="com")sy*=1.12;
+      dummy.position.set(p.x,p.y-0.25-tpl.minY*sy,p.z);
+      dummy.rotation.set(0,-p.ang+(p.flip?Math.PI:0),0);
+      dummy.scale.set(sx,sy,sz);
+      dummy.updateMatrix();
+      im.setMatrixAt(i,dummy.matrix);
+      cx+=p.x;cz+=p.z;count++;
+    });
+    im.instanceMatrix.needsUpdate=true;
+    im.computeBoundingSphere();
+    scene.add(im);
+    tileMeshes.push({mesh:im,x:cx/g.items.length,z:cz/g.items.length,r:760});
+  });
+  window.__kenneyStats=window.__kenneyStats||{};
+  window.__kenneyStats[kind]=count;
 }
 
 /* Siatka terenu z DEM: kafle 1200 m (frustum culling), kolor wierzchołków
@@ -1538,6 +1784,7 @@ function buildBuildings(){
 function buildTerrainMesh(){
   window.__groundMat=new THREE.MeshStandardMaterial({map:grassTex,vertexColors:true,roughness:1,
     polygonOffset:true,polygonOffsetFactor:3,polygonOffsetUnits:3});
+  applyPBR(window.__groundMat,{map:"grass.jpg",normal:"grass-normal.jpg",normalScale:0.4});
   var cLow=new THREE.Color(0x55763c),cMid=new THREE.Color(0x4a6e38),
       cHigh=new THREE.Color(0x3c5c30),cRock=new THREE.Color(0x7a7264),
       cField=new THREE.Color(0x8a7a4a),tmpC=new THREE.Color();
@@ -1566,7 +1813,7 @@ function buildTerrainMesh(){
       if(slope>0.34)tmpC.lerp(cRock,clamp((slope-0.34)*1.6,0,0.75));
       var shade=0.92+hash(x*0.37+z*0.91)*0.16;
       pos.push(x,y,z);col.push(tmpC.r*shade,tmpC.g*shade,tmpC.b*shade);
-      uv.push(x/16,z/16);
+      uv.push(x/5,z/5);
     }
     for(var j2=0;j2<nz;j2++)for(var i2=0;i2<nx;i2++){
       var a=j2*(nx+1)+i2,b=a+1,c=a+nx+1,d=c+1;
@@ -1585,6 +1832,7 @@ function buildTerrainMesh(){
   for(var cx=-6100;cx<3100;cx+=1150)
     for(var cz=-4900;cz<2700;cz+=1150)
       chunk(cx,cz,Math.min(cx+1150,3100),Math.min(cz+1150,2700),30,false);
+  chunk(-6550,-1700,-6100,1700,35,false); /* dojazd pod Kalwarię na Górzcu */
   chunk(-8200,-7400,-6100,4400,210,true); /* horyzont: prawdziwe wzgórza */
   chunk(3100,-7400,5200,4400,210,true);
   chunk(-6100,-7400,3100,-4900,210,true);
@@ -1600,17 +1848,50 @@ function buildGround(){
     construction:0x9a8a6e,brownfield:0x7a6e52,quarry:0x8d8578,landfill:0x6e6a5a,education:0x5a7a48,
     religious:0x4a6b3c,flowerbed:0x6b7a44,greenhouse_horticulture:0x9ab8a8,swimming_pool:0x2e7a9e,
     sports_centre:0x4a7a44,stadium:0x3d7a34,track:0x9c5a44,nature_reserve:0x35592c,camp_site:0x4a7038};
-  var areaT={};
+  var areaT={},farmT={},quarryT={};
+  /* uprawy: pszenica, zielone zboże, zaorane, rzepak, młode zasiewy */
+  var CROP_C=[0xc9a44e,0x5d7a3a,0x6b4a30,0x7a9a4a,0xb08d4a,0x4d6b34,0xd8c84a,0x8a6a3c];
   (MAP.areas||[]).forEach(function(a,ai){
     if(a.p.length<3)return;
     var cx=0,cz=0;a.p.forEach(function(p){cx+=p[0];cz+=p[1];});cx/=a.p.length;cz/=a.p.length;
     var col=new THREE.Color(AREA_C[a.k]||0x4a7038);
-    if(a.k==="farmland")col.offsetHSL((hash(ai*3.1)-0.5)*0.05,0,(hash(ai*7.7)-0.5)*0.09);
-    else col.offsetHSL(0,0,(hash(ai*5.3)-0.5)*0.035);
-    triangulateInto(tileArr(areaT,cx,cz,900),a.p,a.k==="pitch"||a.k==="track"?0.03:0.005,col,undefined,90);
+    var target=areaT;
+    if(a.k==="farmland"){
+      col=new THREE.Color(CROP_C[Math.floor(hash(ai*3.1+1)*CROP_C.length)]);
+      col.offsetHSL((hash(ai*7.7)-0.5)*0.03,0,(hash(ai*9.3)-0.5)*0.06);
+      target=farmT;
+    }else if(a.k==="quarry"){
+      col=new THREE.Color(0x77706a).offsetHSL(0,0,(hash(ai*5.3)-0.5)*0.05);
+      target=quarryT;
+    }else col.offsetHSL(0,0,(hash(ai*5.3)-0.5)*0.035);
+    triangulateInto(tileArr(target,cx,cz,900),a.p,a.k==="pitch"||a.k==="track"?0.03:0.02,col,undefined,90);
   });
-  var areaMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+  var areaMat=new THREE.MeshStandardMaterial({map:grassTex,vertexColors:true,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+  applyPBR(areaMat,{map:"grass.jpg",normal:"grass-normal.jpg",normalScale:0.3});
   Object.keys(areaT).forEach(function(k){var m=arraysToMesh(areaT[k],areaMat,0);m.renderOrder=-1;});
+  /* bruzdy: pasy jasne/ciemne co ~1 m + bump, kolor uprawy z wierzchołków */
+  var furrowTex=makeTex(256,256,function(g,w,h){
+    for(var x=0;x<w;x++){
+      var v=0.72+0.28*Math.sin(x/w*Math.PI*2*4);
+      var c=Math.round(235*v);
+      g.fillStyle="rgb("+c+","+Math.round(c*0.97)+","+Math.round(c*0.90)+")";
+      g.fillRect(x,0,1,h);
+    }
+    for(var i=0;i<2600;i++){
+      var n=150+Math.random()*90;
+      g.fillStyle="rgba("+n+","+n+","+n+",0.35)";
+      g.fillRect(Math.random()*w,Math.random()*h,2,5);
+    }
+  },true);
+  var farmMat=new THREE.MeshStandardMaterial({map:furrowTex,bumpMap:furrowTex,bumpScale:0.6,
+    vertexColors:true,roughness:1,side:THREE.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+  Object.keys(farmT).forEach(function(k){var m=arraysToMesh(farmT[k],farmMat,0);m.renderOrder=-1;});
+  /* kamieniołomy (Winna Góra, Męcinka): bazaltowy żwir/skala PBR */
+  var quarryMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide,
+    polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+  applyPBR(quarryMat,{map:"gravel.jpg",normal:"gravel-normal.jpg",normalScale:0.9});
+  Object.keys(quarryT).forEach(function(k){var m=arraysToMesh(quarryT[k],quarryMat,0);m.renderOrder=-1;});
   /* stawy, zalewy, baseny */
   var waterT={};
   var cWater=new THREE.Color(0x2e5a72);
@@ -1935,6 +2216,176 @@ function signTexture(text,bg,fg){
   var t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
   return t;
 }
+
+/* ---------- stacje benzynowe Jawora i okolicy ----------
+   Kolory, szyldy i układ jak w rzeczywistości (sprawdzone 2026-12-31):
+   ORLEN Kuziennicza 2 + MOP przy S3 (biel/czerwień, Stop Cafe),
+   OMEGA Kuziennicza 17, MULLER Wyszyńskiego 14C (czerwień/grafit),
+   AVIA Szpitalna 7 (czerwień/granat), PIEPRZYK Małuszów 67
+   (czerwień/niebieski/żółty). Logo rysowane na canvas, nie kopiowane. */
+function stationSignTexture(st,w,h,prices){
+  var c=document.createElement("canvas");c.width=w;c.height=h;
+  var g=c.getContext("2d");
+  var acc="#"+st.accent.toString(16).padStart(6,"0");
+  var dark="#"+st.dark.toString(16).padStart(6,"0");
+  g.fillStyle=st.signBg||"#ffffff";g.fillRect(0,0,w,h);
+  if(st.brand==="PIEPRZYK"){
+    g.fillStyle="#c8102e";g.fillRect(0,0,w,h*0.30);
+    g.fillStyle="#ffd700";g.fillRect(0,h*0.30,w,h*0.10);
+    g.fillStyle="#0047bb";g.fillRect(0,h*0.40,w,h*0.14);
+  }else if(st.brand==="AVIA"){
+    g.fillStyle="#0a1e5a";g.fillRect(0,h*0.72,w,h*0.28);
+    g.fillStyle="#e2001a";g.fillRect(0,h*0.64,w,h*0.08);
+  }else if(st.brand==="MULLER"){
+    g.fillStyle="#1e262e";g.fillRect(0,0,w,h);
+    g.fillStyle="#e30017";g.fillRect(0,h*0.80,w,h*0.20);
+  }else{
+    g.fillStyle=acc;g.fillRect(0,h*0.78,w,h*0.22);
+  }
+  g.fillStyle=st.brand==="MULLER"?"#ffffff":dark;
+  g.font="900 "+Math.round(h*(prices?0.30:0.52))+"px Arial, sans-serif";
+  g.textAlign="center";g.textBaseline="middle";
+  var label=st.brand==="OMEGA"?"Ω OMEGA":st.brand;
+  g.fillText(label,w/2,h*(prices?0.20:0.42),w*0.94);
+  if(prices){
+    g.font="700 "+Math.round(h*0.115)+"px Arial, sans-serif";
+    g.fillStyle=dark;
+    g.fillText("95    6,19",w/2,h*0.47);
+    g.fillText("ON    6,39",w/2,h*0.61);
+    g.fillText("LPG  3,09",w/2,h*0.75);
+  }else if(st.shop&&st.shop!==st.brand){
+    g.font="700 "+Math.round(h*0.20)+"px Arial, sans-serif";
+    g.fillStyle=acc;
+    g.fillText(st.shop,w/2,h*0.68,w*0.9);
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+  return t;
+}
+function buildFuelStations(){
+  var STATIONS=[
+    {brand:"ORLEN",x:1162.6,z:-309.9,accent:0xe2001a,dark:0x1a1a1e,shop:"Stop Cafe"},
+    {brand:"ORLEN",x:1243.8,z:-1788.4,accent:0xe2001a,dark:0x1a1a1e,shop:"Stop Cafe"},
+    {brand:"OMEGA",x:146.7,z:-704.4,accent:0x14509e,dark:0x22303c,shop:"Sklep"},
+    {brand:"MULLER",x:86,z:-243,accent:0xe30017,dark:0x1e262e,shop:"MULLER"},
+    {brand:"AVIA",x:658,z:629,accent:0xe2001a,dark:0x0a1e5a,shop:"AVIA"},
+    {brand:"PIEPRZYK",x:-777.9,z:-4196.7,accent:0xc8102e,dark:0x0047bb,shop:"PIEPRZYK"}
+  ];
+  STATIONS.forEach(function(st){
+    var seg=roadClearanceInfo(st.x,st.z);
+    var toRoadX=0,toRoadZ=1;
+    if(seg&&seg.seg){
+      var dx=seg.qx-st.x,dz=seg.qz-st.z,d=Math.hypot(dx,dz)||1;
+      toRoadX=dx/d;toRoadZ=dz/d;
+    }
+    var g=new THREE.Group();
+    var gy=groundY(st.x,st.z);
+    g.position.set(st.x,gy,st.z);
+    g.rotation.y=Math.atan2(toRoadX,toRoadZ); /* front (+Z) do drogi */
+    scene.add(g);
+    var white=new THREE.MeshStandardMaterial({color:0xf4f6f8,roughness:0.45,metalness:0.08});
+    var accMat=new THREE.MeshStandardMaterial({color:st.accent,roughness:0.4,metalness:0.08,
+      emissive:st.accent,emissiveIntensity:0.12});
+    var darkMat=new THREE.MeshStandardMaterial({color:st.dark,roughness:0.55,metalness:0.15});
+    var glassMat=new THREE.MeshStandardMaterial({color:0x18242e,roughness:0.12,metalness:0.6,
+      emissive:0xffd9a0,emissiveIntensity:0.18});
+    function box(w,h,d,mat,x,y,z,parent){
+      var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;
+      (parent||g).add(m);return m;
+    }
+    /* plac manewrowy */
+    var slab=new THREE.Mesh(new THREE.BoxGeometry(26,0.14,20),
+      new THREE.MeshStandardMaterial({color:0x9aa0a4,roughness:0.95}));
+    slab.position.set(0,0.05,-1);slab.receiveShadow=true;g.add(slab);
+    /* wiata */
+    box(17,0.55,9.5,white,0,5.35,1.5);
+    box(17.15,0.85,0.28,accMat,0,5.1,6.32);            /* pas frontowy */
+    box(0.28,0.85,9.5,accMat,-8.55,5.1,1.5);
+    box(0.28,0.85,9.5,accMat,8.55,5.1,1.5);
+    if(st.brand==="PIEPRZYK")box(17.15,0.22,0.3,
+      new THREE.MeshStandardMaterial({color:0xffd700,roughness:0.4}),0,4.55,6.32);
+    if(st.brand==="AVIA")box(17.15,0.3,0.3,darkMat,0,4.5,6.32);
+    var signMat=new THREE.MeshStandardMaterial({
+      map:stationSignTexture(st,1024,256,false),
+      emissive:0xffffff,emissiveMap:stationSignTexture(st,1024,256,false),
+      emissiveIntensity:0.38,roughness:0.4});
+    var sign=new THREE.Mesh(new THREE.PlaneGeometry(9.5,1.55),signMat);
+    sign.position.set(0,5.12,6.48);g.add(sign);
+    /* oświetlenie pod wiatą */
+    var lampMat=new THREE.MeshStandardMaterial({color:0xffffff,
+      emissive:0xfff2d8,emissiveIntensity:1.6});
+    [-6,-2,2,6].forEach(function(lx){
+      var lamp=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.08,1.1),lampMat);
+      lamp.position.set(lx,5.05,1.5);g.add(lamp);
+    });
+    /* słupy wiaty */
+    [[-7.6,-2.4],[7.6,-2.4],[-7.6,5.4],[7.6,5.4]].forEach(function(c){
+      var col=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,5.1,10),white);
+      col.position.set(c[0],2.55,c[1]);col.castShadow=true;g.add(col);
+      var wp=localToWorld(st,g.rotation.y,c[0],c[1]);
+      addCircCollider(wp[0],wp[1],0.34,5.1,"słup wiaty "+st.brand);
+    });
+    /* dystrybutory: 3 wyspy */
+    [-4.6,0,4.6].forEach(function(px){
+      box(2.4,0.18,1.3,darkMat,px,0.16,1.5);
+      [-0.55,0.55].forEach(function(off){
+        var pump=box(0.85,1.5,0.55,white,px+off,0.95,1.5);
+        box(0.87,0.34,0.57,accMat,px+off,1.52,1.5);
+        var scr=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.4),
+          new THREE.MeshStandardMaterial({color:0x0c141c,emissive:0x9fd8ff,emissiveIntensity:0.7}));
+        scr.position.set(px+off,1.18,1.79);g.add(scr);
+        var scr2=scr.clone();scr2.position.z=1.21;scr2.rotation.y=Math.PI;g.add(scr2);
+      });
+      var wp2=localToWorld(st,g.rotation.y,px,1.5);
+      addCircCollider(wp2[0],wp2[1],0.95,1.7,"dystrybutor "+st.brand);
+    });
+    /* sklep — tylko gdy w pobliżu nie stoi bryła OSM (np. budynek Orlenu) */
+    var nearBuilding=false;
+    (MAP.buildings||[]).forEach(function(b){
+      if(nearBuilding||!b.p||!b.p.length)return;
+      var bx=0,bz=0;b.p.forEach(function(p){bx+=p[0];bz+=p[1];});
+      bx/=b.p.length;bz/=b.p.length;
+      if(Math.hypot(bx-st.x,bz-st.z)<17)nearBuilding=true;
+    });
+    if(!nearBuilding){
+      box(13,3.7,7,white,0,1.85,-8.6);
+      box(13.4,0.4,7.4,darkMat,0,3.9,-8.6);
+      box(12.2,2.1,0.18,glassMat,0,1.35,-5.02);
+      box(13.1,0.95,0.24,accMat,0,3.15,-5.0);
+      var shopSign=new THREE.Mesh(new THREE.PlaneGeometry(8.5,0.9),
+        new THREE.MeshStandardMaterial({map:stationSignTexture(st,1024,128,false),
+          emissive:0xffffff,emissiveMap:stationSignTexture(st,1024,128,false),
+          emissiveIntensity:0.4,roughness:0.4}));
+      shopSign.position.set(0,3.15,-4.86);g.add(shopSign);
+      var wp3=localToWorld(st,g.rotation.y,0,-8.6);
+      addObbCollider(wp3[0],wp3[1],-g.rotation.y,6.6,3.6,3.9,"sklep "+st.brand);
+    }
+    /* totem cenowy przy drodze */
+    var tx=10.5,tz=7.5;
+    var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.18,6.8,10),darkMat);
+    pole.position.set(tx,3.4,tz);pole.castShadow=true;g.add(pole);
+    var totemMat=new THREE.MeshStandardMaterial({
+      map:stationSignTexture(st,512,1024,true),
+      emissive:0xffffff,emissiveMap:stationSignTexture(st,512,1024,true),
+      emissiveIntensity:0.5,roughness:0.35,side:THREE.DoubleSide});
+    var totem=new THREE.Mesh(new THREE.BoxGeometry(1.9,3.6,0.22),
+      [darkMat,darkMat,darkMat,darkMat,totemMat,totemMat]);
+    totem.position.set(tx,5.1,tz);totem.castShadow=true;g.add(totem);
+    var wp4=localToWorld(st,g.rotation.y,tx,tz);
+    addCircCollider(wp4[0],wp4[1],0.4,6.8,"totem "+st.brand);
+    /* etykieta */
+    var sp=textSprite("⛽ "+st.brand,{h:2.3,bg:"rgba(10,14,20,0.82)",
+      border:"#"+st.accent.toString(16).padStart(6,"0")});
+    sp.position.set(st.x,gy+9.5,st.z);labelGroup.add(sp);
+    labelLOD.push({obj:sp,x:st.x,z:st.z,maxD:520});
+  });
+  function localToWorld(st,rotY,lx,lz){
+    var c=Math.cos(rotY),s=Math.sin(rotY);
+    return [st.x+lx*c+lz*s,st.z-lx*s+lz*c];
+  }
+}
+
 function buildLabels(){
   scene.add(labelGroup);
   var sorted=MAP.pois.slice().sort(function(a,b){return poiPriority(a)-poiPriority(b);});
@@ -1945,7 +2396,7 @@ function buildLabels(){
     if(pr>=4&&!/kościół|kaplica|ratusz|zamek|muzeum/i.test(p.n))return;
     /* szyld przy drodze: słup z tablicą w kolorach marki, zwrócony do jezdni */
     var seg=nearestRoadSeg(p.p[0],p.p[1],90);
-    if(seg&&(p.c==="shop"||p.k==="industrial"||p.k==="company"||p.k==="fuel"||p.k==="place_of_worship"||p.k==="school"||p.k==="hospital"||p.k==="townhall")){
+    if(seg&&p.k!=="fuel"&&(p.c==="shop"||p.k==="industrial"||p.k==="company"||p.k==="place_of_worship"||p.k==="school"||p.k==="hospital"||p.k==="townhall")){
       var dx=p.p[0]-seg.qx,dz=p.p[1]-seg.qz,d=Math.hypot(dx,dz)||1;
       var off=Math.min(d,seg.w/2+2.2);
       var sx=seg.qx+dx/d*off,sz=seg.qz+dz/d*off;
@@ -1994,6 +2445,17 @@ function buildLabels(){
   }
   townSign("JAWOR",-1612,-428,Math.PI/2);
   townSign("PIOTROWICE",-2062,-448,-Math.PI/2);
+  townSign("CHEŁMIEC",-4206,735,0.3);
+  townSign("KOLONIA CHEŁMIEC",-4884,660,1.2);
+  townSign("JERZYKÓW",-4982,1034,2.1);
+  [["CHEŁMIEC",-4200,742,3.8,1200],["KOLONIA CHEŁMIEC",-4902,696,3.2,1000],
+   ["JERZYKÓW · KOLONIA JEŻYKÓW",-4991,1038,3.2,1000],
+   ["WINNA GÓRA · KOPALNIA BAZALTU",-3703,-684,3.4,1300],
+   ["KALWARIA · GÓRZEC 445 m",-6216,-376,3.8,1600]].forEach(function(cfg){
+    var sp3=textSprite(cfg[0],{h:cfg[3],bg:"rgba(8,12,20,0.72)",border:"rgba(255,255,255,0.35)"});
+    sp3.position.set(cfg[1],groundY(cfg[1],cfg[2])+18,cfg[2]);labelGroup.add(sp3);
+    labelLOD.push({obj:sp3,x:cfg[1],z:cfg[2],maxD:cfg[4]});
+  });
   var rynek=textSprite("RYNEK · JAWOR",{h:3.6});
   rynek.position.set(232,groundY(232,151)+19,151);labelGroup.add(rynek);
   labelLOD.push({obj:rynek,x:232,z:151,maxD:1100});
@@ -2018,11 +2480,11 @@ function updateLabelLOD(dt){
   for(var i=0;i<labelLOD.length;i++){
     var L=labelLOD[i];
     var dx=L.x-player.x,dz=L.z-player.z;
-    var md=Math.min(L.maxD,720);L.obj.visible=(dx*dx+dz*dz)<md*md;
+    var md=Math.min(L.maxD,gameState==="menu"?430:720);L.obj.visible=(dx*dx+dz*dz)<md*md;
   }
   for(var ti=0;ti<tileMeshes.length;ti++){
     var T=tileMeshes[ti];
-    var tdx=T.x-player.x,tdz=T.z-player.z,lim=620+T.r;
+    var tdx=T.x-player.x,tdz=T.z-player.z,lim=(gameState==="menu"?390:620)+T.r;
     T.mesh.visible=(tdx*tdx+tdz*tdz)<lim*lim;
   }
 }
@@ -3482,12 +3944,9 @@ function computeRenderPose(alpha){
   renderPose.driftAngle=lerp(prevPose.driftAngle,player.driftAngle,alpha);
 }
 function spawnPlayer(){
-  if(startChoice==="home"){
-    /* środek podjazdu (lokalnie 4.6,-10.4 w układzie domu obróconego o -0.29),
-       przodem prosto w środek bramy */
-    var hc=Math.cos(-0.29),hs=Math.sin(-0.29),lx=4.6,lz=-10.4;
-    player.x=HOME.x+lx*hc+lz*hs;player.z=HOME.z-lx*hs+lz*hc;
-    player.heading=Math.PI-0.29;
+  if(startChoice==="chelmiec"){
+    /* główna droga przez Chełmiec, przodem na północny wschód do Jawora */
+    player.x=-4214;player.z=747;player.heading=0.3;
   }else if(startChoice==="wezel"){
     /* DW320 (stara DK3) przed rondem pod wiaduktem S3, przodem na północ */
     player.x=-264.5;player.z=-3005;player.heading=Math.PI;
@@ -3668,7 +4127,12 @@ function stepPlayer(dt){
   }
   nearMissCd-=dt;
 }
-function wrapAngle(a){while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a;}
+function wrapAngle(a){
+  if(!isFinite(a))return 0;
+  a=a%(Math.PI*2);
+  if(a>Math.PI)a-=Math.PI*2;else if(a<-Math.PI)a+=Math.PI*2;
+  return a;
+}
 function isOnRoad(x,z){return surfaceAt(x,z).kind!=="grass";}
 /* wypchnięcie koła (px,pz,r) z przeszkody: {nx,nz,depth} albo null.
    Normalna wskazuje od przeszkody w stronę środka koła. */
@@ -4349,7 +4813,7 @@ function buildSky(){
       "gl_FragColor=vec4(c,1.0);}"
   });
   skyDome=new THREE.Mesh(new THREE.SphereGeometry(2600,28,16),skyMat);
-  skyDome.frustumCulled=false;scene.add(skyDome);
+  skyDome.frustumCulled=false;skyDome.renderOrder=-10;skyMat.depthTest=false;scene.add(skyDome);
   sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xffe9bb,transparent:true,opacity:0.95,depthWrite:false,fog:false}));
   sunSprite.scale.set(340,340,1);scene.add(sunSprite);
   moonSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:softTex,color:0xdfe9f5,transparent:true,opacity:0,depthWrite:false,fog:false}));
@@ -4440,6 +4904,7 @@ function updateEnvironment(dt){
   hemi.intensity=0.34+day*0.72-overcast*0.15;
   hemi.color.copy(mid);hemi.groundColor.setHex(0x4a5a44).lerp(new THREE.Color(0x141a20),envState.night);
   renderer.toneMappingExposure=1.24-envState.night*0.16;
+  if(bloomPass)bloomPass.strength=0.16+envState.night*0.5+dusk*0.12;
   /* fog */
   var fogNear=lerp(240,26,weather.fog),fogFar=lerp(1280,240,weather.fog);
   if(envState.night>0.5)fogFar*=0.75;
@@ -5599,7 +6064,7 @@ function drawMinimap(){
     g.fillText("🚂",(tp.x-player.x)*scale,(tp.z-player.z)*scale);
   }
   g.font="15px Arial";g.textAlign="center";
-  g.fillText("🏠",(HOME.x-player.x)*scale,(HOME.z-player.z)*scale+5);
+
   if(routePts.length){
     g.strokeStyle="#37d67a";g.lineWidth=3.4;g.beginPath();
     routePts.forEach(function(p,i){
@@ -5705,6 +6170,8 @@ function buildColorPickers(){
 }
 function startGame(){
   if(!initDone){toast("⏳ Jeszcze się ładuje — chwilka…");return;}
+  gameState="playing";resize(); /* pełna rozdzielczość + bloom w jeździe */
+  camera.far=window.__softwareGL?1100:1600;camera.updateProjectionMatrix();if(skyDome)skyDome.scale.setScalar(1);
   unlockAudio();
   if(audioCtx&&audioCtx.state!=="running"){
     var pr=audioCtx.resume();
@@ -5715,7 +6182,7 @@ function startGame(){
   if(quality!=="low")sun.castShadow=true;
   $("menu").classList.add("hidden");$("pause").classList.add("hidden");$("hud").classList.remove("hidden");
   snapRenderPose();snapCamera();
-  toast(startChoice==="home"?"🏠 Dom — wyjazd z podwórka. Rysio i Gibon patrzą.":
+  toast(startChoice==="chelmiec"?"Chełmiec — drogą na wschód do Jawora, na zachód Kolonia Chełmiec i Jerzyków (Kolonia Jeżyków)":
     startChoice==="mercedes"?"Fabryka Mercedes-Benz — Gottlieba Daimlera do S3 i Pieprzyka, w drugą stronę Jawor":
     startChoice==="wezel"?"Węzeł Jawor Północ — S3 wiaduktem nad DW320 (starą DK3), rondo pod spodem":
     "Plac Wolności, Jawor — szerokiej drogi!");
@@ -5754,7 +6221,7 @@ function wireUI(){
   $("resumeBtn").addEventListener("click",resumeGame);
   $("resetBtn").addEventListener("click",function(){resetToRoad();resumeGame();});
   $("menuBtn").addEventListener("click",function(){
-    gameState="menu";sun.castShadow=false;$("pause").classList.add("hidden");$("hud").classList.add("hidden");$("menu").classList.remove("hidden");
+    gameState="menu";sun.castShadow=false;$("pause").classList.add("hidden");$("hud").classList.add("hidden");$("menu").classList.remove("hidden");resize();
   });
   bindTap("btnPause",function(){clearTouchControls();pauseGame();});
   bindTap("btnCam",function(){if(gameState==="playing")toggleCamera();});
@@ -5917,7 +6384,7 @@ function wireUI(){
    a ciężki świat buduje się porcjami między klatkami — menu nie stoi
    na czarnym ekranie, a pasek ładowania w stopce pokazuje postęp. */
 var initDone=false,initError=null,initT0=performance.now(),initStepMs=[];
-var INIT_NAMES=["scena i auto","teren i rzeka","drogi i węzeł S3","budynki","drzewa i latarnie","chodniki i parkingi","szyldy sklepów","przejazdy i tory","znaki i rekwizyty","roboty drogowe","dom w Piotrowicach","dym i ślady opon","ruch uliczny"];
+var INIT_NAMES=["scena i auto","teren i rzeka","drogi i węzeł S3","budynki","drzewa i latarnie","chodniki i parkingi","szyldy sklepów","przejazdy i tory","znaki i rekwizyty","roboty drogowe","Piotrowice i okolice","dym i ślady opon","ruch uliczny"];
 function loadProgress(pct,msg){
   var bar=$("loadBar"),m=$("loadMsg"),sb=$("startBtn");
   if(bar)bar.style.width=Math.round(55+pct*0.45)+"%";
@@ -5937,10 +6404,10 @@ var initSteps=[
   },
   function(){buildGround();},
   function(){buildRoads();},
-  function(){buildBuildings();},
+  function(){buildBuildings();loadKenneyBuildings();},
   function(){buildVegetationAndLamps();},
   function(){buildPathsAndParking();},
-  function(){buildLabels();buildRoadSigns();},
+  function(){buildLabels();buildRoadSigns();buildFuelStations();},
   function(){buildStreetFurniture();buildPuddles();buildRailway();},
   function(){buildProps();buildFieldMachines();},
   function(){buildRoadworks();buildAnkusBase();},
@@ -6045,7 +6512,7 @@ var lastT=performance.now(),acc=0,menuAng=0,frameNo=0,perfAcc=0,perfN=0,perfDrop
 var lastMenuFrame=0,frameErrShown=false;
 function frame(now){
   requestAnimationFrame(frame);
-  if(gameState==="menu"&&now-lastMenuFrame<(initDone?100:400))return;
+  if(gameState==="menu"&&now-lastMenuFrame<(window.__softwareGL?2200:(initDone?100:400)))return;
   lastMenuFrame=now;
   try{
     var rawDt=(now-lastT)/1000;
@@ -6098,6 +6565,7 @@ function frame(now){
       updateHUD(dt);
     }else if(gameState==="menu"){
       /* close-up orbit of the E46 behind the menu card */
+      if(camera.far!==540){camera.far=540;camera.updateProjectionMatrix();if(skyDome)skyDome.scale.setScalar(0.18);}
       menuAng+=dt*0.26;
       syncCarMesh(dt);
       /* prezentacja auta: przód 3/4 <-> bok, nisko i z daleka, bez deformacji szerokim kątem */
@@ -6140,13 +6608,13 @@ function frame(now){
     updateAudio();
     updateLabelLOD(dt);
     /* widoczność etykiet i szyldów: updateLabelLOD (wg kategorii POI) */
-    renderer.render(scene,camera);
+    renderScene();
     if(frameErrShown){frameErrShown=false;var okEl=$("err");if(okEl)okEl.classList.add("hidden");}
   }catch(err){
     /* błąd jednej klatki/podsystemu nie może zabić gry ani zasłonić HUD:
        spróbuj mimo wszystko wyrenderować scenę, baner sam znika po
        pierwszej dobrej klatce i nie blokuje przycisków (pointer-events) */
-    try{renderer.render(scene,camera);}catch(e2){}
+    try{renderScene();}catch(e2){}
     if(!frameErrShown){
       frameErrShown=true;
       var dEl=$("err");if(dEl){dEl.classList.remove("hidden");dEl.textContent="Błąd gry: "+err.message;}
@@ -6852,7 +7320,7 @@ function crossingBlocking(x,z,ang){
 
 /* ---------- full map (zoom + przeciąganie) ---------- */
 var fullMapZoom=1,fullMapCx=-1550,fullMapCz=-1100;
-var FULLMAP_BOUNDS={minX:-5550,maxX:2450,minZ:-4250,maxZ:2000};
+var FULLMAP_BOUNDS={minX:-6400,maxX:2450,minZ:-4250,maxZ:2000};
 function fullMapBaseScale(cv){
   return Math.min(cv.width/(FULLMAP_BOUNDS.maxX-FULLMAP_BOUNDS.minX),
                   cv.height/(FULLMAP_BOUNDS.maxZ-FULLMAP_BOUNDS.minZ));
@@ -6976,8 +7444,14 @@ function drawFullMap(){
   g.fillText("Plac Wolności",X(0),Y(60));
   g.fillText("Rynek",X(232),Y(205));
   g.fillStyle="#7ee787";g.fillText("ANKUS · Piotrowice 68A",X(-2396),Y(-950));
-  g.font="26px Arial";g.fillText("🏠",X(HOME.x),Y(HOME.z));
-  g.font="700 16px Arial";g.fillStyle="#ffd23f";g.fillText("Dom",X(HOME.x),Y(HOME.z)-24);
+  g.font="900 30px Arial";g.fillStyle="#ffd23f";
+  g.fillText("CHEŁMIEC",X(-4200),Y(700));
+  g.font="700 17px Arial";g.fillStyle="#fff";
+  g.fillText("Kolonia Chełmiec",X(-4902),Y(640));
+  g.fillText("Jerzyków (Kolonia Jeżyków)",X(-4991),Y(1000));
+  g.fillStyle="#e8c88a";g.fillText("🪚 Stolarnia · Chełmiec 60",X(-4458),Y(1060));
+  g.fillStyle="#cfd6dd";g.fillText("Winna Góra · kopalnia bazaltu",X(-3703),Y(-760));
+  g.fillStyle="#fff";g.fillText("✝ Kalwaria · Górzec 445 m",X(-6216),Y(-300));
   trafficCars.forEach(function(c){
     g.fillStyle=c.isTruck?"#ff9a3c":"#ffd23f";
     g.beginPath();g.arc(X(c.x),Y(c.z),c.isTruck?5:3.6,0,7);g.fill();
@@ -7129,7 +7603,7 @@ function buildAnkusBase(){
 
 /* ---------- dom użytkownika w Piotrowicach (obrys OSM/geoportal) ---------- */
 var HOME={x:-3687,z:310};
-var startChoice="home";
+var startChoice="jawor";
 function buildHome(){
   var g=new THREE.Group();
   g.position.set(HOME.x,groundY(HOME.x,HOME.z),HOME.z);
@@ -7232,7 +7706,9 @@ function buildHome(){
       gg.beginPath();gg.ellipse(Math.random()*w,Math.random()*h,rand(1.5,4),rand(1,3),Math.random()*3,0,7);gg.fill();}
   },true);
   gravelTex.repeat.set(3,7);
-  var drive=new THREE.Mesh(new THREE.PlaneGeometry(7.5,17),new THREE.MeshStandardMaterial({map:gravelTex,roughness:1}));
+  var driveMat=new THREE.MeshStandardMaterial({map:gravelTex,roughness:1});
+  applyPBR(driveMat,{map:"gravel.jpg",normal:"gravel-normal.jpg",repeat:[3,7],normalScale:0.7});
+  var drive=new THREE.Mesh(new THREE.PlaneGeometry(7.5,17),driveMat);
   drive.rotation.x=-Math.PI/2;drive.position.set(4.5,0.205,-11);drive.receiveShadow=true;g.add(drive);
   for(var pi=0;pi<6;pi++){
     var slab=new THREE.Mesh(new THREE.PlaneGeometry(1.5,0.9),new THREE.MeshStandardMaterial({color:0xb5aea0,roughness:0.95}));
@@ -7391,9 +7867,7 @@ function buildHome(){
   catLabel.position.set(0,1.12,0);cat.add(catLabel);
   /* labrador na podwórku i w ogrodzie */
   buildLabrador(g);
-  /* oznaczenie + kolizja */
-  var sign=textSprite("🏠 Dom",{h:3.2,bg:"rgba(12,20,34,0.85)",border:"rgba(255,210,63,0.95)"});
-  sign.position.set(HOME.x,groundY(HOME.x,HOME.z)+12.5,HOME.z);labelGroup.add(sign);
+  /* bez oznaczenia na mapie: dom, Rysio i Gibon to easter egg */
   /* bryła domu i garażu jako obrócone prostokąty (zgodnie z obrotem grupy -0.29) */
   addObbCollider(HOME.x,HOME.z,-0.29,W/2+0.1,D/2+0.1,9,"budynek");
   var gw=homeWorld(W/2+4.6,1.2);
@@ -8197,7 +8671,10 @@ var LANDMARKS=[
   {name:"Szkoła · Piotrowice",icon:"🏫",x:-3407,z:113},
   {name:"Kościół · Piotrowice",icon:"⛪",x:-2734,z:-459},
   {name:"Park · Piotrowice",icon:"🌳",x:-2958,z:-388},
-  {name:"ANKUS",icon:"🚛",x:-2396,z:-889}
+  {name:"ANKUS",icon:"🚛",x:-2396,z:-889},
+  {name:"Stolarnia · Chełmiec 60",icon:"🪚",x:-4458,z:1104},
+  {name:"Winna Góra · kopalnia",icon:"⛏️",x:-3703,z:-684},
+  {name:"Kalwaria · Górzec",icon:"✝️",x:-6216,z:-376}
 ];
 function landmarkSign(text,x,y,z,bg){
   var s=textSprite(text,{h:3,bg:bg||"rgba(10,16,26,0.86)",border:"rgba(255,210,63,0.9)"});
@@ -8449,4 +8926,178 @@ function buildAnkusYard(){
 }
 function buildLandmarks(){
   buildAndora();buildSchool();buildChurch();buildPark();buildAnkusYard();
+  buildStolarnia();buildWinnaGora();buildKalwaria();
+}
+/* Stolarnia, Chełmiec 60: szyld przy drodze, stosy tarcicy i kłód */
+function buildStolarnia(){
+  var x=-4458,z=1104,gy=groundY(x,z);
+  var g=new THREE.Group();g.position.set(x,gy,z);g.rotation.y=-1.0;scene.add(g);
+  var woodMat=new THREE.MeshStandardMaterial({color:0xb08850,roughness:0.9});
+  var barkMat=new THREE.MeshStandardMaterial({color:0x6b4a2e,roughness:1});
+  var cutMat=new THREE.MeshStandardMaterial({color:0xe0c090,roughness:0.85});
+  /* stosy desek */
+  for(var st=0;st<3;st++){
+    var sx=-6+st*5.5;
+    for(var layer=0;layer<5;layer++)
+      for(var b=0;b<4;b++){
+        var plank=new THREE.Mesh(new THREE.BoxGeometry(4.2,0.16,0.42),woodMat);
+        plank.position.set(sx+(hash(st*9+layer*3+b)-0.5)*0.15,
+          0.35+layer*0.34,-3.4+b*0.55);
+        plank.castShadow=true;plank.receiveShadow=true;g.add(plank);
+      }
+    [-1.8,1.8].forEach(function(off){
+      var bearer=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.3,2.4),barkMat);
+      bearer.position.set(sx+off,0.15,-2.6);g.add(bearer);
+    });
+  }
+  /* pryzma kłód */
+  for(var row=0;row<3;row++)
+    for(var i=0;i<5-row;i++){
+      var log=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.26,4.6,9),
+        [barkMat,cutMat,cutMat]);
+      log.rotation.z=Math.PI/2;
+      log.position.set(3.5,0.28+row*0.44,2.2+(i-(4-row)/2)*0.52);
+      log.castShadow=true;log.receiveShadow=true;g.add(log);
+    }
+  /* wiata warsztatowa */
+  var postMat=new THREE.MeshStandardMaterial({color:0x7a5a38,roughness:0.9});
+  [[-7,-7],[7,-7],[-7,-11],[7,-11]].forEach(function(c){
+    var post=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,3.4,8),postMat);
+    post.position.set(c[0],1.7,c[1]);post.castShadow=true;g.add(post);
+  });
+  var roof=new THREE.Mesh(new THREE.BoxGeometry(15.5,0.18,5.4),
+    new THREE.MeshStandardMaterial({color:0x5a4a3c,roughness:0.8}));
+  roof.position.set(0,3.55,-9);roof.rotation.x=0.10;roof.castShadow=true;g.add(roof);
+  var bench=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.9,1.1),woodMat);
+  bench.position.set(-2,0.45,-9);bench.castShadow=true;g.add(bench);
+  addObbCollider(x,z,1.0,7.5,2.2,3.6,"wiata stolarni");
+  /* szyld przy drodze */
+  var signG=new THREE.Group();
+  var signX=-4448,signZ=1118;
+  signG.position.set(signX,groundY(signX,signZ),signZ);
+  signG.rotation.y=-1.0+Math.PI;scene.add(signG);
+  [-1.6,1.6].forEach(function(off){
+    var post2=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,2.6,8),postMat);
+    post2.position.set(off,1.3,0);signG.add(post2);
+  });
+  var board=new THREE.Mesh(new THREE.BoxGeometry(4.6,1.25,0.12),
+    new THREE.MeshStandardMaterial({color:0x8a5f34,roughness:0.85}));
+  board.position.y=2.35;board.castShadow=true;signG.add(board);
+  var label=textSprite("🪚 STOLARNIA · Chełmiec 60",
+    {h:1.05,bg:"rgba(90,58,28,0)",border:"rgba(0,0,0,0)"});
+  label.position.set(0,2.35,0.12);signG.add(label);
+  landmarkSign("🪚 Stolarnia · Chełmiec 60",x,10.5,z,"rgba(60,38,16,0.88)");
+}
+/* Winna Góra: kopalnia bazaltu Colas — tarasy wyrobiska, słupy
+   bazaltowe, hałdy kruszywa (obrys i nazwa z OSM) */
+function buildWinnaGora(){
+  var x=-3703,z=-684,gy=groundY(x,z);
+  var g=new THREE.Group();g.position.set(x,gy,z);scene.add(g);
+  var rockMat=new THREE.MeshStandardMaterial({color:0x6e6a64,roughness:1,flatShading:true});
+  applyPBR(rockMat,{map:"gravel.jpg",normal:"gravel-normal.jpg",normalScale:1.0});
+  var darkRock=new THREE.MeshStandardMaterial({color:0x4a4c50,roughness:0.95,flatShading:true});
+  /* tarasy (półki) wyrobiska: elipsy coraz wyższe i węższe */
+  for(var i=0;i<5;i++){
+    var r=210-i*34;
+    var terrace=new THREE.Mesh(new THREE.CylinderGeometry(r,r+16,4.5,36),rockMat);
+    terrace.scale.set(1,1,0.82);
+    terrace.position.set((hash(i*3.7)-0.5)*30,1.2+i*4.2,(hash(i*5.1)-0.5)*24);
+    terrace.receiveShadow=true;terrace.castShadow=false;g.add(terrace);
+  }
+  /* słupy bazaltowe przy ścianie wyrobiska */
+  var colGeo=new THREE.CylinderGeometry(0.55,0.65,1,6);
+  var cols=new THREE.InstancedMesh(colGeo,darkRock,90);
+  var dummy=new THREE.Object3D();
+  for(var c=0;c<90;c++){
+    var ang=hash(c*1.31)*Math.PI*2,rad=120+hash(c*2.17)*70;
+    var cx=Math.cos(ang)*rad,cz=Math.sin(ang)*rad*0.82;
+    var h=5+hash(c*3.3)*9;
+    dummy.position.set(cx,groundY(x+cx,z+cz)-gy+h/2-1,cz);
+    dummy.rotation.set((hash(c*4.1)-0.5)*0.14,hash(c)*3,(hash(c*5.7)-0.5)*0.14);
+    dummy.scale.set(1,h,1);dummy.updateMatrix();
+    cols.setMatrixAt(c,dummy.matrix);
+  }
+  cols.instanceMatrix.needsUpdate=true;cols.castShadow=true;g.add(cols);
+  /* hałdy kruszywa */
+  [[-150,120,26,13],[170,90,32,16],[60,170,22,10],[-60,-170,28,12]].forEach(function(heap,hi){
+    var cone=new THREE.Mesh(new THREE.ConeGeometry(heap[2],heap[3],20),
+      new THREE.MeshStandardMaterial({color:hi%2?0x8a857c:0x75706a,roughness:1,flatShading:true}));
+    cone.position.set(heap[0],groundY(x+heap[0],z+heap[1])-gy+heap[3]/2-0.5,heap[1]);
+    cone.castShadow=true;cone.receiveShadow=true;g.add(cone);
+    addCircCollider(x+heap[0],z+heap[1],heap[2]*0.55,heap[3],"hałda kruszywa");
+  });
+  landmarkSign("⛏️ Winna Góra · kopalnia bazaltu",x,34,z,"rgba(28,30,34,0.88)");
+}
+/* Kalwaria na Górzcu (445 m): kaplica pielgrzymkowa, trzy krzyże,
+   kamienne stacje Drogi Krzyżowej i las na szczycie */
+function buildKalwaria(){
+  var x=-6216,z=-376,gy=groundY(x,z);
+  var g=new THREE.Group();g.position.set(x,gy,z);g.rotation.y=0.9;scene.add(g);
+  var white=new THREE.MeshStandardMaterial({color:0xf2ead8,roughness:0.8});
+  var stone=new THREE.MeshStandardMaterial({color:0x9a958c,roughness:1,flatShading:true});
+  var roofMat2=new THREE.MeshStandardMaterial({color:0x7a3a2c,roughness:0.85});
+  /* kamienny kopiec pod kaplicą (skałki bazaltowe szczytu) */
+  var mound=new THREE.Mesh(new THREE.CylinderGeometry(13,19,3.2,18),stone);
+  mound.position.y=0.6;mound.receiveShadow=true;mound.castShadow=true;g.add(mound);
+  /* kaplica */
+  var nave=new THREE.Mesh(new THREE.BoxGeometry(7,4.6,11),white);
+  nave.position.y=4.4;nave.castShadow=true;nave.receiveShadow=true;g.add(nave);
+  var roof=new THREE.Mesh(new THREE.CylinderGeometry(0.1,5.4,3.0,4,1),roofMat2);
+  roof.rotation.y=Math.PI/4;roof.scale.set(0.72,1,1.12);
+  roof.position.y=8.2;roof.castShadow=true;g.add(roof);
+  var tower=new THREE.Mesh(new THREE.BoxGeometry(3.2,8.5,3.2),white);
+  tower.position.set(0,6.3,6.4);tower.castShadow=true;g.add(tower);
+  var spire=new THREE.Mesh(new THREE.ConeGeometry(2.5,3.6,4),roofMat2);
+  spire.rotation.y=Math.PI/4;spire.position.set(0,12.3,6.4);spire.castShadow=true;g.add(spire);
+  var glass=new THREE.MeshStandardMaterial({color:0x2a3a4a,roughness:0.2,metalness:0.4,
+    emissive:0xffc880,emissiveIntensity:0.35});
+  [-3.51,3.51].forEach(function(wx){
+    [-3,0,3].forEach(function(wz){
+      var win=new THREE.Mesh(new THREE.PlaneGeometry(0.9,2.2),glass);
+      win.position.set(wx,4.8,wz);win.rotation.y=wx<0?-Math.PI/2:Math.PI/2;g.add(win);
+    });
+  });
+  var door=new THREE.Mesh(new THREE.BoxGeometry(1.6,2.8,0.15),
+    new THREE.MeshStandardMaterial({color:0x4a3220,roughness:0.9}));
+  door.position.set(0,3.5,8.05);g.add(door);
+  function cross(cx,cz,h,mat){
+    var cg=new THREE.Group();cg.position.set(cx,2.2,cz);g.add(cg);
+    var v=new THREE.Mesh(new THREE.BoxGeometry(0.28,h,0.28),mat);
+    v.position.y=h/2;v.castShadow=true;cg.add(v);
+    var hz=new THREE.Mesh(new THREE.BoxGeometry(h*0.55,0.28,0.28),mat);
+    hz.position.y=h*0.74;hz.castShadow=true;cg.add(hz);
+    return cg;
+  }
+  var crossMat=new THREE.MeshStandardMaterial({color:0x3c3430,roughness:0.85});
+  cross(0,10.5,6.5,crossMat);cross(-3.4,10.2,4.6,crossMat);cross(3.4,10.2,4.6,crossMat);
+  var towerCross=cross(0,6.4,2.2,crossMat);towerCross.position.y=13.9;
+  addObbCollider(x,z,-0.9,4.2,7.5,9,"kaplica na Górzcu");
+  /* stacje Drogi Krzyżowej schodzące wschodnim zboczem */
+  for(var i=0;i<7;i++){
+    var sx=x+26+i*22,sz=z+14+i*9;
+    var st=new THREE.Group();
+    st.position.set(sx,groundY(sx,sz),sz);st.rotation.y=-0.7;scene.add(st);
+    var pillar=new THREE.Mesh(new THREE.BoxGeometry(0.9,2.3,0.7),stone);
+    pillar.position.y=1.15;pillar.castShadow=true;st.add(pillar);
+    var cap=new THREE.Mesh(new THREE.ConeGeometry(0.85,0.7,4),roofMat2);
+    cap.rotation.y=Math.PI/4;cap.position.y=2.65;cap.castShadow=true;st.add(cap);
+    var niche=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.8),
+      new THREE.MeshStandardMaterial({color:0xe8dcc0,roughness:0.7,
+        emissive:0xffe0b0,emissiveIntensity:0.25}));
+    niche.position.set(0,1.55,0.36);st.add(niche);
+    addCircCollider(sx,sz,0.7,2.6,"stacja Drogi Krzyżowej");
+  }
+  /* las na szczycie */
+  var trunkMat=new THREE.MeshStandardMaterial({color:0x5a4230,roughness:1});
+  var pineMat=new THREE.MeshStandardMaterial({color:0x2e4d26,roughness:1,flatShading:true});
+  for(var t=0;t<46;t++){
+    var ta=hash(t*1.73)*Math.PI*2,tr=24+hash(t*2.39)*85;
+    var tx=x+Math.cos(ta)*tr,tz=z+Math.sin(ta)*tr*0.85;
+    var th=7+hash(t*3.11)*6,ty=groundY(tx,tz);
+    var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.24,2.2,6),trunkMat);
+    trunk.position.set(tx,ty+1.1,tz);scene.add(trunk);
+    var crown=new THREE.Mesh(new THREE.ConeGeometry(th*0.30,th,8),pineMat);
+    crown.position.set(tx,ty+1.8+th/2,tz);crown.castShadow=true;scene.add(crown);
+  }
+  landmarkSign("✝ Kalwaria · Górzec 445 m",x,26,z,"rgba(24,20,16,0.88)");
 }
