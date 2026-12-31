@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
 <link rel="icon" href="data:,">
-<title>E46 Drift — Jawor ↔ Piotrowice</title>
-<link rel="stylesheet" href="assets/css/style-1.css?v=19">
+<title>Rejon Rejsing — Jawor ↔ Piotrowice ↔ Chełmiec</title>
+<link rel="stylesheet" href="assets/css/style-1.css?v=20">
 
 
 
-<link rel="preload" as="script" href="assets/js/part-1.js?v=19"><link rel="preload" as="script" href="assets/js/part-2.js?v=19"><link rel="preload" as="script" href="assets/js/part-3.js?v=19"><link rel="preload" as="script" href="assets/js/part-6.js?v=19"></head>
+<link rel="preload" as="script" href="assets/js/part-1.js?v=20"><link rel="preload" as="script" href="assets/js/part-2.js?v=20"><link rel="preload" as="script" href="assets/js/part-3.js?v=20"><link rel="preload" as="script" href="assets/js/part-6.js?v=20"></head>
 <body>
 <canvas id="game"></canvas>
 <div id="vignette"></div>
@@ -73,19 +73,22 @@
 <!-- MENU -->
 <div id="menu">
   <div id="menucard">
-    <h1>E46 <span>DRIFT</span></h1>
-    <p class="sub">Jawor 59-400 ↔ Piotrowice 59-424 · normalna jazda po prawdziwych drogach</p>
+    <div id="menuHead">
+      <div class="routeStrip" aria-hidden="true"><span>JAWOR</span><i></i><span>PIOTROWICE</span><i></i><span>CHEŁMIEC</span><i></i><span>KALWARIA</span></div>
+      <h1>REJON <span>REJSING</span></h1>
+      <p class="sub">Prawdziwe drogi z OpenStreetMap: Jawor, Piotrowice, Chełmiec z Kolonią Chełmiec i Jerzykowem (Kolonia Jeżyków), Winna Góra i Kalwaria na Górzcu. Normalna jazda, drift tylko celowo.</p>
+    </div>
     <div id="menuScroll">
 
-    <div class="label">Start</div>
-    <div id="startSel" class="seg wrap">
-      <button data-s="home" class="on">🏠 Dom · Piotrowice</button>
-      <button data-s="jawor">Jawor · Plac Wolności</button>
-      <button data-s="mercedes">Fabryka Mercedes-Benz</button>
-      <button data-s="wezel">Węzeł S3 / DK3</button>
+    <div class="label">Skąd startujesz</div>
+    <div id="startSel" class="startGrid">
+      <button data-s="jawor" class="on"><b>Jawor</b><small>Plac Wolności, centrum</small></button>
+      <button data-s="chelmiec"><b>Chełmiec</b><small>główna droga przez wieś</small></button>
+      <button data-s="mercedes"><b>Fabryka Mercedes-Benz</b><small>ul. Gottlieba Daimlera</small></button>
+      <button data-s="wezel"><b>Węzeł S3 / DK3</b><small>rondo pod wiaduktem</small></button>
     </div>
 
-    <div class="label">Auto do jazdy</div>
+    <div class="label">Auto</div>
     <div id="modelSel" class="seg wrap">
       <button data-m="e46" class="on">E46 M3 coupé</button>
       <button data-m="e36">E36 coupé</button>
@@ -95,12 +98,12 @@
       <button data-m="passat">Passat</button>
       <button data-m="astra">Astra</button>
       <button data-m="corolla">Corolla</button>
-      <button data-m="deere">🚜 John Deere</button>
+      <button data-m="deere">John Deere</button>
     </div>
 
-    <div class="label">Twoje E46 — kolor</div>
+    <div class="label">Kolor lakieru</div>
     <div id="colors"></div>
-    <div class="label">Wariant</div>
+    <div class="label">Wariant E46</div>
     <div id="variants" class="seg">
       <button data-v="seria">Seria</button>
       <button data-v="mpakiet" class="on">M-pakiet</button>
@@ -109,12 +112,12 @@
 
     <div class="label">Pora i pogoda</div>
     <div id="weatherSel" class="seg wrap">
-      <button data-w="auto" class="on">🔄 Zmienna</button>
-      <button data-w="day">☀️ Dzień</button>
-      <button data-w="dusk">🌇 Zmierzch</button>
-      <button data-w="night">🌙 Noc</button>
-      <button data-w="rain">🌧️ Deszcz</button>
-      <button data-w="fog">🌫️ Mgła</button>
+      <button data-w="auto" class="on">Zmienna</button>
+      <button data-w="day">Dzień</button>
+      <button data-w="dusk">Zmierzch</button>
+      <button data-w="night">Noc</button>
+      <button data-w="rain">Deszcz</button>
+      <button data-w="fog">Mgła</button>
     </div>
 
     <div class="label">Skrzynia biegów</div>
@@ -123,7 +126,7 @@
       <button data-g="manual">Manual 1–6 + R</button>
     </div>
 
-    <div class="label">Ruch uliczny <span class="hint">(natężenie wg godziny — szczyty 7–9 i 15–17)</span></div>
+    <div class="label">Ruch uliczny <span class="hint">(szczyty 7–9 i 15–17)</span></div>
     <div id="trafficSel" class="seg">
       <button data-t="0">Pusto</button>
       <button data-t="0.6">Lekki</button>
@@ -131,35 +134,46 @@
       <button data-t="1.8">Korek</button>
     </div>
 
-    <div class="label">Multiplayer P2P (WebRTC)</div>
-    <div id="mpBox">
-      <input id="nickInput" maxlength="16" placeholder="Twój nick (np. Krzak)" autocomplete="off">
-      <div class="mpRow">
-        <button id="mpCreate">Utwórz pokój</button>
-        <input id="mpCode" maxlength="6" placeholder="KOD" autocomplete="off">
-        <button id="mpJoin">Dołącz</button>
+    <details class="menuDetails">
+      <summary>Multiplayer P2P (WebRTC)</summary>
+      <div id="mpBox">
+        <input id="nickInput" maxlength="16" placeholder="Twój nick (np. Krzak)" autocomplete="off">
+        <div class="mpRow">
+          <button id="mpCreate">Utwórz pokój</button>
+          <input id="mpCode" maxlength="6" placeholder="KOD" autocomplete="off">
+          <button id="mpJoin">Dołącz</button>
+        </div>
+        <div id="mpStatus">Offline — graj solo albo utwórz pokój i podaj kod ziomkom.</div>
+        <div id="mpPlayers"></div>
+        <p class="foot">Połączenie P2P przez WebRTC (sygnalizacja PeerJS w chmurze — potrzebny internet także w LAN/Wi-Fi; Bluetooth przeglądarki nie udostępniają do takiej gry). Synchronizacja: pozycja, kierunek, prędkość, drift, światła, klakson, nicki.</p>
       </div>
-      <div id="mpStatus">Offline — graj solo albo utwórz pokój i podaj kod ziomkom.</div>
-      <div id="mpPlayers"></div>
-      <p class="foot">Połączenie P2P przez WebRTC (sygnalizacja PeerJS w chmurze — potrzebny internet także w LAN/Wi-Fi; Bluetooth przeglądarki nie udostępniają do takiej gry). Synchronizacja: pozycja, kierunek, prędkość, drift, światła, klakson, nicki.</p>
-    </div>
+    </details>
 
-    <p class="controls">
-      📱 dotyk: duże ikony — skręt, gaz, hamulec, ręczny (multitouch: gaz + skręt naraz), w manualu bieg +/−, u góry mapa / kamera / pauza, z boku światła / klakson / reset auta &nbsp;·&nbsp; ⌨️ WASD / strzałki, <b>spacja</b> = ręczny, <b>E/Q</b> biegi, <b>C</b> kamera (POV / zza pleców), <b>R</b> reset, <b>L</b> światła, <b>H</b> klakson, <b>M</b> mapa, <b>+/-</b> zoom mapy<br>
-      🎮 kontroler BT: lewy analog = skręt, RT gaz, LT hamulec, A/✕ ręczny, X/□/Y bieg wyżej, B/○/A bieg niżej, Y/△ kamera
-    </p>
-    <p class="foot">Mapa: cały Jawor i Piotrowice z OpenStreetMap (odświeżona 2026-12-31, z warstwami, mostami, pasami, szerokościami, limitami i kierunkami łącznic) — wszystkie ulice, budynki, sklepy z szyldami, rzeka Nysa Szalona, parkingi, dojazdówki, chodniki, przejścia i oznakowanie. Węzeł Jawor Północ jak w rzeczywistości: S3 idzie wiaduktem górą nad DW320 (starą DK3) i rondem, łącznice schodzą rampami do ronda, z parapetami, barierkami i tablicami kierunkowymi. Fabryka Mercedes-Benz, Gottlieba Daimlera do S3 i Pieprzyka, POLOmarket, mosty nad Nysą. Teren z prawdziwych wysokości DEM: dolina Nysy ~190 m, dom w Piotrowicach 222 m, wzgórza do ~350 m.</p>
-    <p class="foot">Sterowanie normalne i przewidywalne: kierownica proporcjonalna do prędkości, auto trzyma się drogi i samo wraca do prostej, kontrola trakcji nie pozwala gazowi obrócić auta w zakręcie, hamulce skuteczne. Drift tylko celowo — ręczny + kontra.</p>
-    <p class="foot">Auto: prawdziwa siatka 3D „2005 BMW M3 E46 Coupe" autorstwa OUTPISTON (<a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-coupe-fd48a292643840cd9e4593712c3f146d" target="_blank" rel="noopener">Sketchfab</a>), licencja <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> — wymiary 1:1, koła na pivotach, skręt i obrót, lakier, światła, tablice DJA 46E46. Warianty Seria / M-pakiet / Drift zmieniają zawieszenie, lip spoiler, skrzydło i kolor felg na tej samej karoserii M3 coupé.</p>
-    <p class="foot">Dźwięk z prawdziwych nagrań (Freesound): rozruch i wolne obroty BMW 320 — <a href="https://freesound.org/people/joanfelipsound/sounds/57939/" target="_blank" rel="noopener">joanfelipsound</a> (CC0); średnie obroty R6 z hamowni — <a href="https://freesound.org/people/editboy23/sounds/496171/" target="_blank" rel="noopener">editboy23</a> (CC0); wysokie obroty BMW M3 — <a href="https://freesound.org/people/ikbenraar/sounds/415276/" target="_blank" rel="noopener">ikbenraar</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>); pisk opon i hamowania — <a href="https://freesound.org/people/audible-edge/sounds/71739/" target="_blank" rel="noopener">audible-edge</a> (CC0); klakson — <a href="https://freesound.org/people/DigPro120/sounds/558842/" target="_blank" rel="noopener">DigPro120</a> (CC0); strzały z wydechu — <a href="https://freesound.org/people/CeebFrack/sounds/105351/" target="_blank" rel="noopener">CeebFrack</a> (CC0). Fragmenty przycięte i zapętlone.</p>
-    <p class="foot">Masz własny model coupé (np. pobrany ze Sketchfaba na swoim koncie)? <label class="filepick">Wgraj plik GLB<input type="file" id="modelFile" accept=".glb,model/gltf-binary" hidden></label> — nos +Z, metry, koła jako węzły wheel_fl/fr/rl/rr z osią w środku koła, lakier jako materiał „body".</p>
+    <details class="menuDetails">
+      <summary>Sterowanie</summary>
+      <p class="controls">
+        Telefon: duże ikony — skręt, gaz, hamulec, ręczny (multitouch: gaz + skręt naraz), w manualu bieg +/−, u góry mapa / kamera / pauza, z boku światła / klakson / reset auta.<br>
+        Klawiatura: WASD / strzałki, <b>spacja</b> = ręczny, <b>E/Q</b> biegi, <b>C</b> kamera (POV / zza pleców), <b>R</b> reset, <b>L</b> światła, <b>H</b> klakson, <b>M</b> mapa, <b>+/-</b> zoom mapy.<br>
+        Kontroler BT: lewy analog = skręt, RT gaz, LT hamulec, A/✕ ręczny, X/□/Y bieg wyżej, B/○/A bieg niżej, Y/△ kamera.
+      </p>
+    </details>
+
+    <details class="menuDetails">
+      <summary>O grze i credits</summary>
+      <p class="foot">Silnik: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (licencja MIT) z post-processingiem EffectComposer + UnrealBloom — świecą lampy, neony, szyldy stacji i światła aut. Modele budynków: <a href="https://kenney.nl/assets/city-kit-suburban" target="_blank" rel="noopener">Kenney City Kit Suburban</a> i <a href="https://kenney.nl/assets/city-kit-commercial" target="_blank" rel="noopener">Commercial</a> (CC0) na prawdziwych obrysach z mapy. Tekstury otoczenia PBR (asfalt, trawa, dachówka, beton, kostka, tynk, cegła, żwir): <a href="https://ambientcg.com" target="_blank" rel="noopener">ambientCG</a> (CC0).</p>
+      <p class="foot">Mapa: cały Jawor, Piotrowice, Chełmiec, Kolonia Chełmiec i Jerzyków (Kolonia Jeżyków) z OpenStreetMap (odświeżona 2026-12-31) — wszystkie ulice, budynki, sklepy z szyldami, rzeka Nysa Szalona, parkingi, dojazdówki, chodniki, przejścia i oznakowanie. Stolarnia pod Chełmiec 60 zaznaczona na mapie. Węzeł Jawor Północ jak w rzeczywistości: S3 wiaduktem nad DW320 (starą DK3) i rondem, łącznice rampami do ronda. Fabryka Mercedes-Benz, Gottlieba Daimlera do S3 i Pieprzyka, POLOmarket, mosty nad Nysą. Teren z prawdziwych wysokości DEM: dolina Nysy ~190 m, Piotrowice 222 m, Górzec z Kalwarią 445 m.</p>
+      <p class="foot">Stacje benzynowe w barwach marek z Jawora i okolicy: ORLEN (Kuziennicza i MOP przy S3), OMEGA, MULLER, AVIA i PIEPRZYK w Małuszowie — wiaty, dystrybutory, totemy cenowe i szyldy. Pola z bruzdami i kolorami upraw, drogi polne jako grunt, kopalnia bazaltu Winna Góra z tarasami i hałdami, kaplica i stacje Drogi Krzyżowej na Kalwarii.</p>
+      <p class="foot">Sterowanie normalne i przewidywalne: kierownica proporcjonalna do prędkości, auto trzyma się drogi i samo wraca do prostej, kontrola trakcji nie pozwala gazowi obrócić auta w zakręcie, hamulce skuteczne. Drift tylko celowo — ręczny + kontra.</p>
+      <p class="foot">Auto: prawdziwa siatka 3D „2005 BMW M3 E46 Coupe" autorstwa OUTPISTON (<a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-coupe-fd48a292643840cd9e4593712c3f146d" target="_blank" rel="noopener">Sketchfab</a>), licencja <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> — wymiary 1:1, koła na pivotach, skręt i obrót, lakier, światła, tablice DJA 46E46. Warianty Seria / M-pakiet / Drift zmieniają zawieszenie, lip spoiler, skrzydło i kolor felg na tej samej karoserii M3 coupé.</p>
+      <p class="foot">Dźwięk z prawdziwych nagrań (Freesound): rozruch i wolne obroty BMW 320 — <a href="https://freesound.org/people/joanfelipsound/sounds/57939/" target="_blank" rel="noopener">joanfelipsound</a> (CC0); średnie obroty R6 z hamowni — <a href="https://freesound.org/people/editboy23/sounds/496171/" target="_blank" rel="noopener">editboy23</a> (CC0); wysokie obroty BMW M3 — <a href="https://freesound.org/people/ikbenraar/sounds/415276/" target="_blank" rel="noopener">ikbenraar</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>); pisk opon i hamowania — <a href="https://freesound.org/people/audible-edge/sounds/71739/" target="_blank" rel="noopener">audible-edge</a> (CC0); klakson — <a href="https://freesound.org/people/DigPro120/sounds/558842/" target="_blank" rel="noopener">DigPro120</a> (CC0); strzały z wydechu — <a href="https://freesound.org/people/CeebFrack/sounds/105351/" target="_blank" rel="noopener">CeebFrack</a> (CC0). Fragmenty przycięte i zapętlone.</p>
+      <p class="foot">Masz własny model coupé (np. pobrany ze Sketchfaba na swoim koncie)? <label class="filepick">Wgraj plik GLB<input type="file" id="modelFile" accept=".glb,model/gltf-binary" hidden></label> — nos +Z, metry, koła jako węzły wheel_fl/fr/rl/rr z osią w środku koła, lakier jako materiał „body".</p>
+    </details>
     </div>
     <div id="menuFoot">
       <div id="loadBarWrap"><div id="loadBar"></div></div>
       <div id="loadMsg">Ładowanie gry…</div>
-      <button id="startBtn" disabled>⏳ Ładowanie…</button>
+      <button id="startBtn" disabled>Ładowanie…</button>
     </div>
-
   </div>
 </div>
 
@@ -188,7 +202,7 @@
     <label class="check"><input type="checkbox" id="soundChk" checked> Dźwięk silnika i opon</label>
     <div class="label">Głośność</div>
     <input type="range" id="volumeSlider" min="0" max="100" value="80" style="width:100%;height:36px;accent-color:#ffd23f">
-    <button id="fullMapBtn" class="ghost">🗺️ Pełna mapa Jawora i Piotrowic (M)</button>
+    <button id="fullMapBtn" class="ghost">🗺️ Pełna mapa Rejonu Rejsing (M)</button>
     <button id="resumeBtn">▶ &nbsp;WRACAM DO JAZDY</button>
     <button id="resetBtn" class="ghost">↺ Postaw auto na drodze (R)</button>
     <button id="menuBtn" class="ghost">Menu główne</button>
@@ -197,7 +211,7 @@
 
 <div id="fullmap" class="hidden">
   <div id="fullmapcard">
-    <h2>MAPA — JAWOR ↔ PIOTROWICE</h2>
+    <h2>MAPA — REJON REJSING</h2>
     <div class="mapZoomBtns">
       <button id="fmZoomOut" aria-label="Oddal mapę">−</button>
       <button id="fmZoomReset">Cała mapa</button>
@@ -217,7 +231,7 @@
    pliki lecą naraz, a nie jeden po drugim — na telefonie i Pages
    to różnica między czarnym ekranem a szybkim startem. */
 (function(){
-  var files=["assets/js/part-1.js?v=19","assets/js/part-2.js?v=19","assets/js/part-3.js?v=19","assets/js/part-4.js?v=19","assets/js/part-5.js?v=19","assets/js/part-6.js?v=19","assets/js/part-7.js?v=19"];
+  var files=["assets/js/part-1.js?v=20","assets/js/part-2.js?v=20","assets/js/part-3.js?v=20","assets/js/part-4.js?v=20","assets/js/part-5.js?v=20","assets/js/part-6.js?v=20","assets/js/part-7.js?v=20"];
   var done=0,failed=[];
   function progress(){
     var pct=Math.round(done/files.length*100);
