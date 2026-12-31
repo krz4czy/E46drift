@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#0b0e14">
 <link rel="icon" href="data:,">
 <title>Rejon Rejsing — Jawor ↔ Piotrowice ↔ Chełmiec</title>
-<link rel="stylesheet" href="assets/css/style-1.css?v=20">
+<link rel="stylesheet" href="assets/css/style-1.css?v=21">
 
 
 
-<link rel="preload" as="script" href="assets/js/part-1.js?v=20"><link rel="preload" as="script" href="assets/js/part-2.js?v=20"><link rel="preload" as="script" href="assets/js/part-3.js?v=20"><link rel="preload" as="script" href="assets/js/part-6.js?v=20"></head>
+<link rel="preload" as="script" href="assets/js/part-1.js?v=21"><link rel="preload" as="script" href="assets/js/part-2.js?v=21"><link rel="preload" as="script" href="assets/js/part-3.js?v=21"><link rel="preload" as="script" href="assets/js/part-6.js?v=21"></head>
 <body>
 <canvas id="game"></canvas>
 <div id="vignette"></div>
@@ -98,7 +98,14 @@
       <button data-m="passat">Passat</button>
       <button data-m="astra">Astra</button>
       <button data-m="corolla">Corolla</button>
-      <button data-m="deere">John Deere</button>
+      <button data-m="suv">SUV</button>
+      <button data-m="van">Van</button>
+      <button data-m="taxi">Taxi</button>
+      <button data-m="police">Radiowóz</button>
+      <button data-m="delivery">Dostawczak</button>
+      <button data-m="truck">Ciężarówka</button>
+      <button data-m="ambulance">Karetka</button>
+      <button data-m="deere">Traktor</button>
     </div>
 
     <div class="label">Kolor lakieru</div>
@@ -164,6 +171,7 @@
       <p class="foot">Mapa: cały Jawor, Piotrowice, Chełmiec, Kolonia Chełmiec i Jerzyków (Kolonia Jeżyków) z OpenStreetMap (odświeżona 2026-12-31) — wszystkie ulice, budynki, sklepy z szyldami, rzeka Nysa Szalona, parkingi, dojazdówki, chodniki, przejścia i oznakowanie. Stolarnia pod Chełmiec 60 zaznaczona na mapie. Węzeł Jawor Północ jak w rzeczywistości: S3 wiaduktem nad DW320 (starą DK3) i rondem, łącznice rampami do ronda. Fabryka Mercedes-Benz, Gottlieba Daimlera do S3 i Pieprzyka, POLOmarket, mosty nad Nysą. Teren z prawdziwych wysokości DEM: dolina Nysy ~190 m, Piotrowice 222 m, Górzec z Kalwarią 445 m.</p>
       <p class="foot">Stacje benzynowe w barwach marek z Jawora i okolicy: ORLEN (Kuziennicza i MOP przy S3), OMEGA, MULLER, AVIA i PIEPRZYK w Małuszowie — wiaty, dystrybutory, totemy cenowe i szyldy. Pola z bruzdami i kolorami upraw, drogi polne jako grunt, kopalnia bazaltu Winna Góra z tarasami i hałdami, kaplica i stacje Drogi Krzyżowej na Kalwarii.</p>
       <p class="foot">Sterowanie normalne i przewidywalne: kierownica proporcjonalna do prędkości, auto trzyma się drogi i samo wraca do prostej, kontrola trakcji nie pozwala gazowi obrócić auta w zakręcie, hamulce skuteczne. Drift tylko celowo — ręczny + kontra.</p>
+      <p class="foot">Pozostałe auta gracza i ruchu: prawdziwe modele 3D z darmowych paczek CC0 — <a href="https://quaternius.com/packs/cars.html" target="_blank" rel="noopener">Quaternius Cars Pack</a> (sedan, hatchback, sportowe, SUV, taxi, radiowóz) oraz <a href="https://kenney.nl/assets/car-kit" target="_blank" rel="noopener">Kenney Car Kit</a> (van, dostawczak, ciężarówka, karetka, traktor), z kołami na pivotach, lakierem w kolorze z menu i światłami. Skrzyżowania mają łaty asfaltu łączące wszystkie wloty (też T i dojazdy), a pobocza/skarpy trzymają teren pod poziomem jezdni, więc trawnik nie przykrywa auta na nierównościach.</p>
       <p class="foot">Auto: prawdziwa siatka 3D „2005 BMW M3 E46 Coupe" autorstwa OUTPISTON (<a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-coupe-fd48a292643840cd9e4593712c3f146d" target="_blank" rel="noopener">Sketchfab</a>), licencja <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> — wymiary 1:1, koła na pivotach, skręt i obrót, lakier, światła, tablice DJA 46E46. Warianty Seria / M-pakiet / Drift zmieniają zawieszenie, lip spoiler, skrzydło i kolor felg na tej samej karoserii M3 coupé.</p>
       <p class="foot">Dźwięk z prawdziwych nagrań (Freesound): rozruch i wolne obroty BMW 320 — <a href="https://freesound.org/people/joanfelipsound/sounds/57939/" target="_blank" rel="noopener">joanfelipsound</a> (CC0); średnie obroty R6 z hamowni — <a href="https://freesound.org/people/editboy23/sounds/496171/" target="_blank" rel="noopener">editboy23</a> (CC0); wysokie obroty BMW M3 — <a href="https://freesound.org/people/ikbenraar/sounds/415276/" target="_blank" rel="noopener">ikbenraar</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>); pisk opon i hamowania — <a href="https://freesound.org/people/audible-edge/sounds/71739/" target="_blank" rel="noopener">audible-edge</a> (CC0); klakson — <a href="https://freesound.org/people/DigPro120/sounds/558842/" target="_blank" rel="noopener">DigPro120</a> (CC0); strzały z wydechu — <a href="https://freesound.org/people/CeebFrack/sounds/105351/" target="_blank" rel="noopener">CeebFrack</a> (CC0). Fragmenty przycięte i zapętlone.</p>
       <p class="foot">Masz własny model coupé (np. pobrany ze Sketchfaba na swoim koncie)? <label class="filepick">Wgraj plik GLB<input type="file" id="modelFile" accept=".glb,model/gltf-binary" hidden></label> — nos +Z, metry, koła jako węzły wheel_fl/fr/rl/rr z osią w środku koła, lakier jako materiał „body".</p>
@@ -231,7 +239,7 @@
    pliki lecą naraz, a nie jeden po drugim — na telefonie i Pages
    to różnica między czarnym ekranem a szybkim startem. */
 (function(){
-  var files=["assets/js/part-1.js?v=20","assets/js/part-2.js?v=20","assets/js/part-3.js?v=20","assets/js/part-4.js?v=20","assets/js/part-5.js?v=20","assets/js/part-6.js?v=20","assets/js/part-7.js?v=20"];
+  var files=["assets/js/part-1.js?v=21","assets/js/part-2.js?v=21","assets/js/part-3.js?v=21","assets/js/part-4.js?v=21","assets/js/part-5.js?v=21","assets/js/part-6.js?v=21","assets/js/part-7.js?v=21"];
   var done=0,failed=[];
   function progress(){
     var pct=Math.round(done/files.length*100);
