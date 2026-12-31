@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="assets/css/style-1.css"
+<link rel="manifest" href="assets/manifest.webmanifest"><link rel="apple-touch-icon" href="assets/icons/icon.jpg"></head>
+<body>
+<canvas id="game"></canvas>
+<div id="vignette"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="clockbox"><span id="clock">17:40</span><span id="weather">☀️</span><span id="trafficInfo" title="Natężenie ruchu"></span></div>
+    <div id="street">Plac Wolności · Jawor</div>
+    <div id="topbtns">
+      <button id="btnCam" title="Kamera (C)">🎥</button>
+      <button id="btnSound" title="Dźwięk">🔊</button>
+      <button id="btnPause" title="Menu (Esc)">☰</button>
+    </div>
+  </div>
+  <canvas id="minimap" width="150" height="150"></canvas>
+  <div id="scorebox">
+    <div id="wanted"></div>
+    <div id="score">0</div>
+    <div id="chain"></div>
+    <div id="chainbar"><div id="chainfill"></div></div>
+    <div id="driftmsg"></div>
+  </div>
+  <div id="speedbox">
+    <div id="speed">0</div><div id="kmh">km/h</div>
+    <div id="rpmbar"><div id="rpmfill"></div></div>
+    <div id="gear">N</div>
+  </div>
+  <div id="navArrow"><span id="navArrowIcon">➤</span><span id="navDist"></span></div>
+  <div id="padstatus"></div>
+  <!-- touch controls -->
+  <div id="touch">
+    <div id="steerBtns">
+      <button id="tLeft" aria-label="Skręt w lewo">◀</button>
+      <button id="tRight" aria-label="Skręt w prawo">▶</button>
+    </div>
+    <div id="shiftBtns" class="hidden">
+      <button id="shiftUp" aria-label="Bieg wyżej">+</button>
+      <button id="shiftDown" aria-label="Bieg niżej">−</button>
+    </div>
+    <div id="pedalBtns">
+      <button id="tHand" aria-label="Ręczny">RĘCZNY</button>
+      <button id="tBrake" aria-label="Hamulec">HAMULEC</button>
+      <button id="tGas" aria-label="Gaz">GAZ</button>
+    </div>
+  </div>
+</div>
+
+<!-- MENU -->
+<div id="menu">
+  <div id="menucard">
+    <h1>E46 <span>DRIFT</span></h1>
+    <p class="sub">Jawor 59-400 ↔ Piotrowice 59-424 · luźne latanie bokiem, bez pocenia się</p>
+
+    <div class="label">Start</div>
+    <div id="startSel" class="seg">
+      <button data-s="home" class="on">🏠 Dom · Piotrowice</button>
+      <button data-s="jawor">Jawor · Plac Wolności</button>
+    </div>
+
+    <div class="label">Twoje coupé — kolor</div>
+    <div id="colors"></div>
+    <div class="label">Wariant</div>
+    <div id="variants" class="seg">
+      <button data-v="seria">Seria</button>
+      <button data-v="mpakiet">M-pakiet</button>
+      <button data-v="drift" class="on">Drift spec</button>
+    </div>
+
+    <div class="label">Pora i pogoda</div>
+    <div id="weatherSel" class="seg wrap">
+      <button data-w="auto" class="on">🔄 Zmienna</button>
+      <button data-w="day">☀️ Dzień</button>
+      <button data-w="dusk">🌇 Zmierzch</button>
+      <button data-w="night">🌙 Noc</button>
+      <button data-w="rain">🌧️ Deszcz</button>
+      <button data-w="fog">🌫️ Mgła</button>
+    </div>
+
+    <div class="label">Skrzynia biegów</div>
+    <div id="gearSel" class="seg">
+      <button data-g="auto" class="on">Automat (kickdown)</button>
+      <button data-g="manual">Manual 1–6 + R</button>
+    </div>
+
+    <div class="label">Ruch uliczny <span class="hint">(natężenie wg godziny — szczyty 7–9 i 15–17)</span></div>
+    <div id="trafficSel" class="seg">
+      <button data-t="0">Pusto</button>
+      <button data-t="0.6">Lekki</button>
+      <button data-t="1" class="on">Realny</button>
+      <button data-t="1.8">Korek</button>
+    </div>
+
+    <div class="label">Multiplayer P2P (WebRTC)</div>
+    <div id="mpBox">
+      <input id="nickInput" maxlength="16" placeholder="Twój nick (np. Krzak)" autocomplete="off">
+      <div class="mpRow">
+        <button id="mpCreate">Utwórz pokój</button>
+        <input id="mpCode" maxlength="6" placeholder="KOD" autocomplete="off">
+        <button id="mpJoin">Dołącz</button>
+      </div>
+      <div id="mpStatus">Offline — graj solo albo utwórz pokój i podaj kod ziomkom.</div>
+      <div id="mpPlayers"></div>
+      <p class="foot">Połączenie P2P przez WebRTC (sygnalizacja PeerJS w chmurze — potrzebny internet także w LAN/Wi-Fi; Bluetooth przeglądarki nie udostępniają do takiej gry). Synchronizacja: pozycja, kierunek, prędkość, drift, światła, klakson, nicki.</p>
+    </div>
+
+    <button id="startBtn" disabled>⏳ Ładowanie Jawora i Piotrowic…</button>
+    <p class="controls">
+      📱 dotyk: ◀ ▶ + GAZ / HAMULEC / RĘCZNY, w manualu +/− &nbsp;·&nbsp; ⌨️ WASD / strzałki, <b>spacja</b> = ręczny, <b>E/Q</b> biegi, <b>C</b> kamera (POV / zza pleców), <b>R</b> reset, <b>L</b> światła, <b>H</b> klakson<br>
+      🎮 kontroler BT: lewy analog = skręt, RT gaz, LT hamulec, A/✕ ręczny, X/□/Y bieg wyżej, B/○/A bieg niżej, Y/△ kamera
+    </p>
+    <p class="foot">Mapa: prawdziwy układ dróg i budynków Jawora i Piotrowic z OpenStreetMap, trasa między miejscowościami skrócona. Sklepy i miejsca oznaczone nazwami.</p>
+  </div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause" class="hidden">
+  <div id="pausecard">
+    <h2>PAUZA</h2>
+    <div class="label">Pora i pogoda</div>
+    <div id="weatherSel2" class="seg wrap">
+      <button data-w="auto">🔄 Zmienna</button>
+      <button data-w="day">☀️ Dzień</button>
+      <button data-w="dusk">🌇 Zmierzch</button>
+      <button data-w="night">🌙 Noc</button>
+      <button data-w="rain">🌧️ Deszcz</button>
+      <button data-w="fog">🌫️ Mgła</button>
+    </div>
+    <div class="label">Kolor auta</div>
+    <div id="colors2"></div>
+    <div class="label">Jakość grafiki</div>
+    <div id="qualitySel" class="seg">
+      <button data-q="low">Szybka</button>
+      <button data-q="med" class="on">Średnia</button>
+      <button data-q="high">Wysoka</button>
+    </div>
+    <label class="check"><input type="checkbox" id="labelsChk" checked> Nazwy sklepów i miejsc</label>
+    <label class="check"><input type="checkbox" id="soundChk" checked> Dźwięk silnika i opon</label>
+    <div class="label">Głośność</div>
+    <input type="range" id="volumeSlider" min="0" max="100" value="80" style="width:100%;height:36px;accent-color:#ffd23f">
+    <button id="fullMapBtn" class="ghost">🗺️ Pełna mapa Jawora i Piotrowic (M)</button>
+    <button id="resumeBtn">▶ &nbsp;WRACAM DO JAZDY</button>
+    <button id="resetBtn" class="ghost">↺ Postaw auto na drodze (R)</button>
+    <button id="menuBtn" class="ghost">Menu główne</button>
+  </div>
+</div>
+
+<div id="fullmap" class="hidden">
+  <div id="fullmapcard">
+    <h2>MAPA — JAWOR ↔ PIOTROWICE</h2>
+    <canvas id="fullMapCanvas" width="1100" height="680"></canvas>
+    <p class="maplegend">🔴 Ty &nbsp; 🔵🔴 Policja &nbsp; 🟡 Ruch &nbsp; 🚂 Pociąg &nbsp; 🔥 Spot wieczorny<br>Kliknij / dotknij mapę, aby ustawić cel 📍 (strzałki + Enter też działają). Trasa prowadzi po drogach.</p>
+    <button id="closeMapBtn">Zamknij mapę (M / Esc)</button>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+<div id="err" class="hidden"></div>
+
+<script src="assets/js/module-1.js"></script>
+</body>
+</html>
