@@ -214,3 +214,64 @@ button{font-family:inherit;cursor:pointer}
   #startBtn{font-size:19px;padding:15px}
 }
 #err{max-height:22dvh;overflow:auto;font-size:13px;padding:9px 12px;pointer-events:none}
+
+/* ===== REJON REJSING: nowe menu główne =====
+   Panel jak znak drogowy: grafit, żółta linia, biała typografia.
+   Desktop: karta po lewej, auto widać po prawej. Telefon: bottom sheet. */
+#menu{justify-content:flex-start;align-items:stretch;padding:18px;
+  background:linear-gradient(90deg,rgba(5,8,12,.72),rgba(5,8,12,.18) 62%,rgba(5,8,12,0))}
+#menucard{width:min(560px,96vw);max-height:calc(100dvh - 36px - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:linear-gradient(180deg,rgba(13,18,26,.94),rgba(9,13,20,.92));
+  border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:20px 22px 14px;
+  box-shadow:0 24px 70px rgba(0,0,0,.65)}
+#menuHead{flex:0 0 auto}
+.routeStrip{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:900;
+  letter-spacing:1.6px;color:#cfe0f2;white-space:nowrap;overflow:hidden}
+.routeStrip i{flex:1;height:2px;min-width:10px;
+  background:repeating-linear-gradient(90deg,#ffd23f 0 9px,transparent 9px 16px)}
+#menucard h1{margin:8px 0 0;font-size:56px;line-height:.98;font-weight:900;
+  letter-spacing:1px;font-style:italic;text-transform:uppercase}
+#menucard h1 span{color:#ffd23f}
+#menucard .sub{margin:8px 0 4px;font-size:14px;line-height:1.5;opacity:.88}
+#menucard .label{font-size:11.5px;letter-spacing:1.6px;opacity:.72;margin:16px 0 8px}
+.startGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.startGrid button{min-height:62px;padding:10px 13px;text-align:left;border-radius:14px;
+  border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.055);color:#eef2f7;
+  display:flex;flex-direction:column;justify-content:center;gap:2px}
+.startGrid button b{font-size:15.5px;line-height:1.15}
+.startGrid button small{font-size:12px;opacity:.75;font-weight:600;line-height:1.25}
+.startGrid button.on{background:#ffd23f;border-color:#ffd23f;color:#171204}
+.startGrid button.on small{opacity:.8}
+#menucard .seg button{min-height:44px;border-radius:12px;font-size:13.5px;padding:8px 5px}
+#menucard .seg.wrap button{flex:1 1 21%}
+#menucard .swatch{width:40px;height:40px}
+.menuDetails{margin-top:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;
+  background:rgba(255,255,255,.04);padding:0 14px}
+.menuDetails summary{min-height:48px;display:flex;align-items:center;cursor:pointer;
+  font-weight:800;font-size:14.5px;list-style:none}
+.menuDetails summary::-webkit-details-marker{display:none}
+.menuDetails summary::after{content:"+";margin-left:auto;font-size:20px;color:#ffd23f;font-weight:900}
+.menuDetails[open] summary::after{content:"–"}
+.menuDetails .controls,.menuDetails .foot{margin-bottom:12px}
+.menuDetails #mpBox{padding-bottom:12px}
+#menuFoot{border-top:1px solid rgba(255,255,255,.14)}
+#startBtn{font-size:21px;letter-spacing:2px;text-transform:uppercase;
+  background:linear-gradient(180deg,#ffe066,#ffb703)}
+@media (max-width:760px){
+  #menu{align-items:flex-end;padding:8px;
+    padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:linear-gradient(180deg,rgba(5,8,12,0),rgba(5,8,12,.55) 42%)}
+  #menucard{width:100%;max-height:calc(74dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    padding:16px 16px 12px;border-radius:20px}
+  #menucard h1{font-size:40px}
+  #menucard .sub{font-size:13px}
+  .routeStrip{font-size:9.5px;letter-spacing:1.1px;gap:6px}
+  .startGrid button{min-height:58px;padding:9px 11px}
+  .startGrid button b{font-size:14.5px}
+  #startBtn{font-size:19px;padding:15px}
+}
+@media (max-height:520px){
+  #menucard h1{font-size:34px}
+  #menucard .sub{display:none}
+  .routeStrip{display:none}
+}
