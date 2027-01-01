@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#0b0e14">
 <link rel="icon" href="data:,">
 <title>Rejon Rejsing — Jawor ↔ Piotrowice ↔ Chełmiec</title>
-<link rel="stylesheet" href="assets/css/style-1.css?v=21">
+<link rel="stylesheet" href="assets/css/style-v23.css?v=23">
 
 
 
-<link rel="preload" as="script" href="assets/js/part-1.js?v=21"><link rel="preload" as="script" href="assets/js/part-2.js?v=21"><link rel="preload" as="script" href="assets/js/part-3.js?v=21"><link rel="preload" as="script" href="assets/js/part-6.js?v=21"></head>
+<link rel="preload" as="script" href="assets/js/v23-part-1.js?v=23"><link rel="preload" as="script" href="assets/js/v23-assets-1.js?v=23"><link rel="preload" as="script" href="assets/js/v23-part-2.js?v=23"><link rel="preload" as="script" href="assets/js/v23-part-8.js?v=23"></head>
 <body>
 <canvas id="game"></canvas>
 <div id="vignette"></div>
@@ -54,9 +54,15 @@
   <div id="padstatus"></div>
   <!-- touch controls -->
   <div id="touch">
-    <div id="steerBtns">
-      <button id="tLeft" aria-label="Skręt w lewo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13.5 4.5-7 7.5 7 7.5M20 4.5l-7 7.5 7 7.5"/></svg></button>
-      <button id="tRight" aria-label="Skręt w prawo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10.5 4.5 7 7.5-7 7.5M4 4.5l7 7.5-7 7.5"/></svg></button>
+    <div id="steerWheel" role="slider" aria-label="Kierownica — przeciągnij kciukiem" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+      <svg id="wheelSvg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="44" class="wheelRim"/>
+        <circle cx="50" cy="50" r="37" class="wheelInner"/>
+        <path d="M13 58 L38 50 M87 58 L62 50 M50 88 L50 62" class="wheelSpoke"/>
+        <circle cx="50" cy="50" r="13" class="wheelHub"/>
+        <rect x="46.5" y="4" width="7" height="13" rx="3" class="wheelMark"/>
+      </svg>
+      <span class="lbl">KIEROWNICA</span>
     </div>
     <div id="shiftBtns" class="hidden">
       <button id="shiftUp" aria-label="Bieg wyżej"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="8.5" r="3.4"/><path d="M8.5 11.9V20M4.5 20h8M17.5 5.5v6M14.5 8.5h6"/></svg><span class="lbl">BIEG</span></button>
@@ -76,7 +82,7 @@
     <div id="menuHead">
       <div class="routeStrip" aria-hidden="true"><span>JAWOR</span><i></i><span>PIOTROWICE</span><i></i><span>CHEŁMIEC</span><i></i><span>KALWARIA</span></div>
       <h1>REJON <span>REJSING</span></h1>
-      <p class="sub">Prawdziwe drogi z OpenStreetMap: Jawor, Piotrowice, Chełmiec z Kolonią Chełmiec i Jerzykowem (Kolonia Jeżyków), Winna Góra i Kalwaria na Górzcu. Normalna jazda, drift tylko celowo.</p>
+      <p class="sub"><b>v23 · by Krzak</b> — Prawdziwe drogi z OpenStreetMap: Jawor, Piotrowice, Chełmiec z Kolonią Chełmiec i Jerzykowem (Kolonia Jeżyków), Winna Góra i Kalwaria na Górzcu. Normalna jazda, drift tylko celowo.</p>
     </div>
     <div id="menuScroll">
 
@@ -159,7 +165,7 @@
     <details class="menuDetails">
       <summary>Sterowanie</summary>
       <p class="controls">
-        Telefon: duże ikony — skręt, gaz, hamulec, ręczny (multitouch: gaz + skręt naraz), w manualu bieg +/−, u góry mapa / kamera / pauza, z boku światła / klakson / reset auta.<br>
+        Telefon: kierownica po lewej (przeciągaj kciukiem, sama wraca do środka), gaz, hamulec, ręczny po prawej (multitouch: gaz + kierownica naraz), w manualu bieg +/−, u góry mapa / kamera / pauza, z boku światła / klakson / reset auta.<br>
         Klawiatura: WASD / strzałki, <b>spacja</b> = ręczny, <b>E/Q</b> biegi, <b>C</b> kamera (POV / zza pleców), <b>R</b> reset, <b>L</b> światła, <b>H</b> klakson, <b>M</b> mapa, <b>+/-</b> zoom mapy.<br>
         Kontroler BT: lewy analog = skręt, RT gaz, LT hamulec, A/✕ ręczny, X/□/Y bieg wyżej, B/○/A bieg niżej, Y/△ kamera.
       </p>
@@ -174,6 +180,7 @@
       <p class="foot">Pozostałe auta gracza i ruchu: prawdziwe modele 3D z darmowych paczek CC0 — <a href="https://quaternius.com/packs/cars.html" target="_blank" rel="noopener">Quaternius Cars Pack</a> (sedan, hatchback, sportowe, SUV, taxi, radiowóz) oraz <a href="https://kenney.nl/assets/car-kit" target="_blank" rel="noopener">Kenney Car Kit</a> (van, dostawczak, ciężarówka, karetka, traktor), z kołami na pivotach, lakierem w kolorze z menu i światłami. Skrzyżowania mają łaty asfaltu łączące wszystkie wloty (też T i dojazdy), a pobocza/skarpy trzymają teren pod poziomem jezdni, więc trawnik nie przykrywa auta na nierównościach.</p>
       <p class="foot">Auto: prawdziwa siatka 3D „2005 BMW M3 E46 Coupe" autorstwa OUTPISTON (<a href="https://sketchfab.com/3d-models/2005-bmw-m3-e46-coupe-fd48a292643840cd9e4593712c3f146d" target="_blank" rel="noopener">Sketchfab</a>), licencja <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> — wymiary 1:1, koła na pivotach, skręt i obrót, lakier, światła, tablice DJA 46E46. Warianty Seria / M-pakiet / Drift zmieniają zawieszenie, lip spoiler, skrzydło i kolor felg na tej samej karoserii M3 coupé.</p>
       <p class="foot">Dźwięk z prawdziwych nagrań (Freesound): rozruch i wolne obroty BMW 320 — <a href="https://freesound.org/people/joanfelipsound/sounds/57939/" target="_blank" rel="noopener">joanfelipsound</a> (CC0); średnie obroty R6 z hamowni — <a href="https://freesound.org/people/editboy23/sounds/496171/" target="_blank" rel="noopener">editboy23</a> (CC0); wysokie obroty BMW M3 — <a href="https://freesound.org/people/ikbenraar/sounds/415276/" target="_blank" rel="noopener">ikbenraar</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>); pisk opon i hamowania — <a href="https://freesound.org/people/audible-edge/sounds/71739/" target="_blank" rel="noopener">audible-edge</a> (CC0); klakson — <a href="https://freesound.org/people/DigPro120/sounds/558842/" target="_blank" rel="noopener">DigPro120</a> (CC0); strzały z wydechu — <a href="https://freesound.org/people/CeebFrack/sounds/105351/" target="_blank" rel="noopener">CeebFrack</a> (CC0). Fragmenty przycięte i zapętlone.</p>
+      <p class="foot">v23: podgląd auta w menu odświeża się od razu po kliknięciu (wcześniej pokazywał poprzedni wybór), lakier działa też na autach Kenney (E90, Octavia, Astra, Van…), kamienice Starego Miasta przy Placu Wolności i Rynku mają strome dachy i pastelowe elewacje zamiast blokowych brył, a Kościół Pokoju i Plac Wolności dostały własne rozpoznawalne bryły i oznakowanie. v22: każde auto z menu, ruch, policja, traktory, koparki, pociąg, piesi i robotnicy to pobrane modele 3D — Quaternius Cars (CC0), Kenney Car Kit / City Kit Suburban / Commercial / Industrial / Nature Kit / Train Kit / Mini Characters / City Kit Roads (CC0, kenney.nl). Drzewa, krzaki, płoty, lampy, znaki, pachołki, skrzynie i opony też z tych paczek. Tekstury PBR ambientCG (CC0): asfalt, trawa, dachówka, kostka, beton, tynk, cegła, żwir. Silnik graficzny three.js (MIT), fizyka pojazdu własna (darmowa, w grze): opony z poślizgiem, przeniesienie masy, dyferencjał z blokadą, napęd RWD/FWD/AWD wg auta. Mała architektura z OpenStreetMap (Overpass 2027-01-01): bankomaty, przystanki z wiatami, ławki, kosze, hydranty, znaki, drzewa. Zdjęcia Street View i publiczne służą tylko jako wzorzec wyglądu landmarków (szkoła i kościół w Piotrowicach, Andora, Ratusz, POLOmarket, Mrówka, 4Grass, Winna Góra przy Myśliborskiej) — nie są wklejane jako tekstury. Dodatkowe dźwięki Freesound CC0: syrena Nahlin83, dzwon przejazdowy mycompasstv, szczekanie kwahmah_02, wiatr NomadApe, ptaki rozhkovkirill, klik UI finix473.</p>
       <p class="foot">Masz własny model coupé (np. pobrany ze Sketchfaba na swoim koncie)? <label class="filepick">Wgraj plik GLB<input type="file" id="modelFile" accept=".glb,model/gltf-binary" hidden></label> — nos +Z, metry, koła jako węzły wheel_fl/fr/rl/rr z osią w środku koła, lakier jako materiał „body".</p>
     </details>
     </div>
@@ -239,7 +246,7 @@
    pliki lecą naraz, a nie jeden po drugim — na telefonie i Pages
    to różnica między czarnym ekranem a szybkim startem. */
 (function(){
-  var files=["assets/js/part-1.js?v=21","assets/js/part-2.js?v=21","assets/js/part-3.js?v=21","assets/js/part-4.js?v=21","assets/js/part-5.js?v=21","assets/js/part-6.js?v=21","assets/js/part-7.js?v=21"];
+  var files=["assets/js/v23-part-1.js?v=23","assets/js/v23-assets-1.js?v=23","assets/js/v23-assets-2.js?v=23","assets/js/v23-assets-3.js?v=23","assets/js/v23-assets-4.js?v=23","assets/js/v23-assets-5.js?v=23","assets/js/v23-assets-6.js?v=23","assets/js/v23-assets-7.js?v=23","assets/js/v23-assets-8.js?v=23","assets/js/v23-assets-9.js?v=23","assets/js/v23-assets-10.js?v=23","assets/js/v23-assets-11.js?v=23","assets/js/v23-assets-12.js?v=23","assets/js/v23-shim.js?v=23","assets/js/v23-part-2.js?v=23","assets/js/v23-part-3.js?v=23","assets/js/v23-part-4.js?v=23","assets/js/v23-part-5.js?v=23","assets/js/v23-part-6.js?v=23","assets/js/v23-part-7.js?v=23","assets/js/v23-part-8.js?v=23","assets/js/v23-part-9.js?v=23"];
   var done=0,failed=[];
   function progress(){
     var pct=Math.round(done/files.length*100);
