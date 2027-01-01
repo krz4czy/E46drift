@@ -1,0 +1,295 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0e14;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:#eef2f7;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#game{position:fixed;left:0;top:0;width:100vw;height:100dvh;display:block;touch-action:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,0,.42) 100%);z-index:2}
+.hidden{display:none!important}
+button{font-family:inherit;cursor:pointer}
+
+/* HUD */
+#hud{position:fixed;inset:0;z-index:5;pointer-events:none}
+#topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 0 calc(10px + env(safe-area-inset-left,0px))}
+#clockbox,#street{background:rgba(8,12,20,.55);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:6px 12px;font-weight:700;font-size:15px;white-space:nowrap}
+#clock{font-variant-numeric:tabular-nums;margin-right:6px}
+#trafficInfo{font-weight:600;font-size:12px;opacity:.85;margin-left:6px}
+#street{font-size:14px;max-width:42vw;overflow:hidden;text-overflow:ellipsis}
+#topbtns{display:flex;gap:7px;pointer-events:auto}
+.icobtn{width:47px;height:47px;padding:0;border-radius:14px;border:1.5px solid rgba(255,255,255,.28);background:rgba(8,12,20,.55);backdrop-filter:blur(6px);color:#fff;display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-touch-callout:none;transition:transform .06s,background .08s,border-color .08s}
+.icobtn svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.icobtn svg .fill{fill:currentColor;stroke:none}
+.icobtn.down,.icobtn:active{background:rgba(255,210,63,.75);border-color:#ffd23f;color:#171204;transform:scale(.93)}
+.icobtn.on{background:#ffd23f;border-color:#ffd23f;color:#171204}
+.icobtn:focus-visible,#touch button:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+#btnSound .ic-off{display:none}
+#btnSound.off{opacity:.55}
+#btnSound.off .ic-on{display:none}
+#btnSound.off .ic-off{display:block}
+#utilRail{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:calc(64px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:8px;pointer-events:auto}
+#minimap{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(64px + env(safe-area-inset-top,0px));width:132px;height:132px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(10,16,12,.72);box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#scorebox{position:absolute;top:calc(58px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);text-align:center}
+#score{font-size:30px;font-weight:900;letter-spacing:1px;text-shadow:0 2px 10px rgba(0,0,0,.7);font-variant-numeric:tabular-nums}
+#driftmsg{font-size:17px;font-weight:800;color:#ffd23f;text-shadow:0 2px 8px rgba(0,0,0,.8);min-height:22px}
+#chain{font-size:19px;font-weight:900;color:#7ee787;text-shadow:0 2px 8px rgba(0,0,0,.85);min-height:24px;font-variant-numeric:tabular-nums}
+#chainbar{width:190px;height:6px;margin:2px auto 4px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
+#chainfill{height:100%;width:0%;background:linear-gradient(90deg,#37d67a,#ffd23f);border-radius:3px}
+#speedbox{position:absolute;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(140px + env(safe-area-inset-bottom,0px) + var(--bottom-padding,0px));text-align:right;text-shadow:0 2px 10px rgba(0,0,0,.75)}
+#speed{display:inline-block;font-size:56px;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+#kmh{display:inline-block;font-size:14px;font-weight:700;opacity:.85;margin-left:4px}
+#rpmbar{width:150px;height:8px;margin:6px 0 2px auto;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}
+#rpmfill{height:100%;width:0%;background:linear-gradient(90deg,#37d67a,#ffd23f 65%,#ff4545);border-radius:4px}
+#gear{font-size:15px;font-weight:800;opacity:.9}
+#navArrow{position:absolute;top:calc(118px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:none;align-items:center;gap:8px;background:rgba(8,12,20,.6);border:1px solid rgba(126,231,135,.65);border-radius:999px;padding:6px 14px;font-weight:900;font-size:16px}
+#navArrowIcon{display:inline-block;color:#7ee787;font-size:22px;transition:transform .12s linear}
+#padstatus{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(250px + env(safe-area-inset-top,0px));font-size:12px;font-weight:700;background:rgba(8,12,20,.5);padding:4px 9px;border-radius:8px;opacity:0;transition:opacity .3s;max-width:46vw}
+
+/* touch: duże ikony, multitouch, safe area */
+#touch{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:flex-end;padding:0 calc(12px + env(safe-area-inset-right,0px)) calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))) calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
+#steerBtns,#pedalBtns{display:flex;gap:10px;align-items:flex-end;pointer-events:auto}
+#touch button{border:2px solid rgba(255,255,255,.4);background:rgba(10,16,26,.48);backdrop-filter:blur(4px);color:#fff;font-weight:900;border-radius:20px;touch-action:none;-webkit-touch-callout:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;transition:transform .05s,background .07s,border-color .07s,box-shadow .07s}
+#touch button svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#touch button svg .fill{fill:currentColor;stroke:none}
+#touch button .lbl{font-size:10.5px;font-weight:900;letter-spacing:1.1px;line-height:1;pointer-events:none}
+#touch button.down{transform:scale(.93);border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35),0 6px 18px rgba(0,0,0,.45)}
+#tLeft,#tRight{width:86px;height:86px;border-radius:50%}
+#tLeft svg,#tRight svg{width:42px;height:42px;stroke-width:2.7}
+#tLeft.down,#tRight.down{background:rgba(255,210,63,.85);color:#171204}
+#tGas{width:92px;height:118px;background:rgba(24,130,56,.52)}
+#tGas svg{width:40px;height:40px}
+#tGas .lbl{font-size:13px}
+#tGas.down{background:rgba(34,197,94,.88)}
+#tBrake{width:84px;height:98px;background:rgba(165,36,36,.52)}
+#tBrake svg{width:38px;height:38px}
+#tBrake.down{background:rgba(239,68,68,.9)}
+#tHand{width:78px;height:76px;background:rgba(190,120,16,.52)}
+#tHand svg{width:34px;height:34px}
+#tHand.down{background:rgba(245,158,11,.92);color:#171204}
+#shiftBtns{display:flex;flex-direction:column;gap:9px;pointer-events:auto}
+#shiftBtns button{width:62px;height:62px;border-radius:50%;background:rgba(76,52,150,.55)}
+#shiftBtns button svg{width:30px;height:30px}
+#shiftBtns button .lbl{font-size:8.5px;letter-spacing:1.4px}
+#shiftBtns button.down{background:rgba(139,92,246,.92)}
+#shiftBtns.hidden{display:none}
+@media (hover:hover) and (pointer:fine){#touch{opacity:.4}#touch:hover{opacity:1}#utilRail{opacity:.55}#utilRail:hover{opacity:1}}
+@media (max-width:640px){#minimap{width:96px;height:96px;top:calc(58px + env(safe-area-inset-top,0px))}#speed{font-size:42px}#street{display:none}#score{font-size:24px}#trafficInfo{display:none}#padstatus{top:calc(202px + env(safe-area-inset-top,0px))}}
+
+/* menu / pause */
+#menu,#pause{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:14px;background:linear-gradient(180deg,rgba(5,8,14,.08),rgba(5,8,14,.55));overflow-y:auto}
+#menu{justify-content:flex-start}
+#menucard,#pausecard{width:min(520px,96vw);max-height:96dvh;overflow-y:auto;background:rgba(10,15,24,.82);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:22px 22px 16px;box-shadow:0 18px 60px rgba(0,0,0,.6)}
+@media (max-width:760px){#menu{align-items:flex-end;padding:8px}#menucard{max-height:60dvh;width:100%}}
+#menucard h1{margin:0;font-size:52px;font-weight:900;letter-spacing:2px;font-style:italic}
+#menucard h1 span{color:#ffd23f}
+#pausecard h2{margin:0 0 6px;font-size:30px;font-weight:900;letter-spacing:2px;font-style:italic}
+.sub{margin:2px 0 14px;opacity:.88;font-size:14.5px}
+.label{font-size:12.5px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;opacity:.75;margin:14px 0 7px}
+.label .hint{text-transform:none;letter-spacing:0;font-weight:600}
+#colors,#colors2{display:flex;gap:9px;flex-wrap:wrap}
+.swatch{width:42px;height:42px;border-radius:50%;border:3px solid rgba(255,255,255,.25);padding:0}
+.swatch.on{border-color:#ffd23f;transform:scale(1.14)}
+.seg{display:flex;gap:7px}
+.seg.wrap{flex-wrap:wrap}
+.seg button{flex:1;min-height:42px;padding:8px 6px;border-radius:11px;border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#eef2f7;font-weight:700;font-size:14px;white-space:nowrap}
+.seg.wrap button{flex:1 1 30%}
+.seg button.on{background:#ffd23f;color:#141414;border-color:#ffd23f}
+#startBtn{position:sticky;bottom:0;z-index:3}
+#startBtn,#resumeBtn{width:100%;margin-top:20px;padding:16px;border:0;border-radius:14px;background:linear-gradient(180deg,#ffe066,#ffb703);color:#171204;font-size:20px;font-weight:900;letter-spacing:1px;box-shadow:0 8px 26px rgba(255,183,3,.35)}
+#startBtn:active,#resumeBtn:active{transform:translateY(2px)}
+.ghost{width:100%;margin-top:9px;padding:12px;border-radius:12px;border:1.5px solid rgba(255,255,255,.25);background:transparent;color:#eef2f7;font-weight:700;font-size:15px;min-height:44px}
+.check{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600;font-size:15px;min-height:36px}
+.check input{width:22px;height:22px;accent-color:#ffd23f}
+#mpBox input{width:100%;min-height:44px;border-radius:11px;border:1.5px solid rgba(255,255,255,.25);background:rgba(255,255,255,.07);color:#fff;padding:10px 12px;font-size:15px;font-weight:700}
+.mpRow{display:flex;gap:7px;margin-top:7px}
+.mpRow button{flex:1;min-height:44px;border-radius:11px;border:1.5px solid rgba(255,210,63,.65);background:rgba(255,210,63,.14);color:#ffd23f;font-weight:900;font-size:14px}
+.mpRow #mpCode{flex:0 0 92px;text-align:center;text-transform:uppercase;letter-spacing:2px}
+#mpStatus{font-size:13px;font-weight:700;margin-top:9px;color:#7ee787}
+#mpPlayers{font-size:13px;opacity:.9;margin-top:4px;line-height:1.6}
+.controls{font-size:12.5px;line-height:1.65;opacity:.85;margin:14px 0 0}
+.foot{font-size:11.5px;line-height:1.5;opacity:.6;margin:8px 0 2px}
+.foot a{color:#ffd23f}
+.filepick{color:#ffd23f;text-decoration:underline;cursor:pointer;font-weight:700}
+#wanted{font-size:26px;letter-spacing:4px;color:#ffd23f;text-shadow:0 0 12px rgba(255,60,60,.9),0 2px 6px #000;min-height:30px}
+#fullmap{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(4,8,12,.82)}
+#fullmapcard{width:min(1120px,97vw);max-height:96dvh;overflow:auto;background:#101820;border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:16px}
+#fullmapcard h2{margin:0 0 10px;font-size:22px;letter-spacing:1px}
+#fullMapCanvas{width:100%;height:auto;border-radius:12px;background:#16241a}
+.maplegend{font-size:13px;opacity:.85;margin:10px 0}
+#closeMapBtn{width:100%;padding:14px;border:0;border-radius:12px;background:#ffd23f;color:#171204;font-weight:900;font-size:16px;min-height:48px}
+#startBtn:disabled{opacity:.55}
+#minimap{pointer-events:auto;cursor:pointer}
+#toast{position:fixed;left:50%;bottom:calc(168px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%);z-index:9;background:rgba(8,12,20,.85);border:1px solid rgba(255,210,63,.6);color:#fff;font-weight:700;padding:10px 18px;border-radius:12px;font-size:15px;pointer-events:none;text-align:center;max-width:92vw}
+#err{position:fixed;left:10px;right:10px;bottom:10px;z-index:50;background:#5b1111;color:#fff;padding:12px 14px;border-radius:10px;font-size:13px;white-space:pre-wrap}
+@media (max-height:520px){#menucard h1{font-size:36px}.sub{display:none}}
+
+/* zoom minimapy i pełnej mapy */
+#minimapZoom{position:absolute;left:calc(10px + env(safe-area-inset-left,0px));top:calc(204px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:5px;pointer-events:auto}
+#minimapZoom button{width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(255,255,255,.4);background:rgba(8,12,20,.68);color:#fff;font-size:20px;font-weight:900;line-height:1}
+#minimapZoom button:active{background:rgba(255,210,63,.6)}
+#mmZoomLabel{font-size:11px;font-weight:800;background:rgba(8,12,20,.6);border:1px solid rgba(255,255,255,.2);border-radius:8px;padding:4px 6px;min-width:52px;text-align:center}
+@media (max-width:640px){#minimapZoom{top:calc(160px + env(safe-area-inset-top,0px))}#minimapZoom button{width:34px;height:34px}}
+.mapZoomBtns{display:flex;gap:8px;margin:0 0 10px}
+.mapZoomBtns button{min-height:44px;min-width:52px;padding:8px 14px;border-radius:11px;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.07);color:#eef2f7;font-weight:900;font-size:18px}
+.mapZoomBtns button:active{background:rgba(255,210,63,.55)}
+#fmZoomReset{flex:1;font-size:15px}
+#fullMapCanvas{touch-action:none;cursor:grab}
+
+/* telefon w poziomie: HUD nie zjada ekranu */
+@media (max-height:520px){
+  #minimap{width:84px;height:84px;top:calc(52px + env(safe-area-inset-top,0px))}
+  #minimapZoom{top:calc(142px + env(safe-area-inset-top,0px))}
+  #minimapZoom button{width:32px;height:32px}
+  #score{font-size:20px}
+  #speed{font-size:36px}
+  #speedbox{bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #touch{padding-bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #tLeft,#tRight{width:74px;height:74px}
+  #tLeft svg,#tRight svg{width:36px;height:36px}
+  #tGas{width:84px;height:102px}
+  #tBrake{width:76px;height:86px}
+  #tHand{width:70px;height:66px}
+  #shiftBtns button{width:54px;height:54px}
+  #clockbox,#street{font-size:13px;padding:5px 9px}
+  .icobtn{width:43px;height:43px;border-radius:12px}
+  .icobtn svg{width:23px;height:23px}
+  #utilRail{top:calc(58px + env(safe-area-inset-top,0px));gap:7px}
+  #padstatus{top:calc(184px + env(safe-area-inset-top,0px))}
+}
+#fullMapCanvas{max-height:64dvh;width:min(100%,calc(64dvh*1100/680));display:block;margin:0 auto}
+/* pion: duże przyciski, ale mieszczą się na wąskim telefonie (GAZ nie ucieka) */
+@media (max-width:640px) and (orientation:portrait){
+  #touch{padding-left:calc(8px + env(safe-area-inset-left,0px));padding-right:calc(8px + env(safe-area-inset-right,0px))}
+  #steerBtns,#pedalBtns{gap:7px}
+  #tLeft,#tRight{width:68px;height:68px}
+  #tLeft svg,#tRight svg{width:34px;height:34px}
+  #tGas{width:72px;height:108px}
+  #tGas svg{width:36px;height:36px}
+  #tBrake{width:66px;height:90px}
+  #tBrake svg{width:34px;height:34px}
+  #tBrake .lbl{font-size:9px}
+  #tHand{width:60px;height:68px}
+  #tHand svg{width:30px;height:30px}
+  #tHand .lbl{font-size:9px}
+  /* biegi w pionie: rząd nad skrętem, nie zjada środka ekranu */
+  #shiftBtns{position:absolute;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(88px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));flex-direction:row;gap:8px}
+  #shiftBtns button{width:56px;height:56px}
+  #speedbox{bottom:calc(128px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .icobtn{width:44px;height:44px}
+  #clockbox{font-size:14px;padding:6px 10px}
+  #utilRail{top:calc(60px + env(safe-area-inset-top,0px))}
+}
+@media (max-width:380px) and (orientation:portrait){
+  #tLeft,#tRight{width:60px;height:60px}
+  #tGas{width:66px;height:100px}
+  #tBrake{width:60px;height:84px}
+  #tHand{width:54px;height:62px}
+  #shiftBtns{bottom:calc(80px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #shiftBtns button{width:50px;height:50px}
+  .icobtn{width:41px;height:41px}
+  #topbtns{gap:6px}
+}
+/* karty menu/pauzy/mapy nad dolnym paskiem telefonu */
+#menu,#pause,#fullmap{padding-bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+#menucard,#pausecard,#fullmapcard{max-height:calc(96dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+@media (max-width:760px){
+  #menu{padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #menucard{max-height:calc(60dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+}
+
+/* ===== menu: nagłówek / przewijane opcje / stopka z JEDZIEMY =====
+   Przycisk startu jest zawsze widoczny w stopce karty i nigdy nie
+   nachodzi na wybór auta, koloru ani wariantu; pasek ładowania
+   siedzi w stopce, nie zasłania menu. */
+#menucard{display:flex;flex-direction:column;overflow:hidden}
+#menuScroll{overflow-y:auto;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:0;padding-right:2px}
+#menuFoot{flex:0 0 auto;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);margin-top:10px}
+#startBtn{position:static;margin-top:8px;white-space:nowrap}
+#startBtn:disabled{opacity:.75}
+#loadBarWrap{height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}
+#loadBar{height:100%;width:4%;border-radius:3px;background:linear-gradient(90deg,#37d67a,#ffd23f);transition:width .25s ease}
+#loadMsg{font-size:12.5px;font-weight:700;color:#cfe0f2;text-align:center;margin-top:6px;min-height:16px}
+#err{position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:60;background:rgba(120,18,18,.94);color:#fff;font-weight:700;font-size:14px;padding:12px 14px;border-radius:12px}
+@media (max-width:760px){
+  #menu{align-items:flex-end;padding:8px;padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #menucard{max-height:64dvh;width:100%;padding:16px 16px 12px}
+  #menucard h1{font-size:38px}
+  #menucard .sub{font-size:13.5px;margin:4px 0 2px}
+  #startBtn{font-size:19px;padding:15px}
+}
+#err{max-height:22dvh;overflow:auto;font-size:13px;padding:9px 12px;pointer-events:none}
+
+/* ===== REJON REJSING: nowe menu główne =====
+   Panel jak znak drogowy: grafit, żółta linia, biała typografia.
+   Desktop: karta po lewej, auto widać po prawej. Telefon: bottom sheet. */
+#menu{justify-content:flex-start;align-items:stretch;padding:18px;
+  background:linear-gradient(90deg,rgba(5,8,12,.72),rgba(5,8,12,.18) 62%,rgba(5,8,12,0))}
+#menucard{width:min(560px,96vw);max-height:calc(100dvh - 36px - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:linear-gradient(180deg,rgba(13,18,26,.94),rgba(9,13,20,.92));
+  border:1px solid rgba(255,255,255,.18);border-radius:22px;padding:20px 22px 14px;
+  box-shadow:0 24px 70px rgba(0,0,0,.65)}
+#menuHead{flex:0 0 auto}
+.routeStrip{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:900;
+  letter-spacing:1.6px;color:#cfe0f2;white-space:nowrap;overflow:hidden}
+.routeStrip i{flex:1;height:2px;min-width:10px;
+  background:repeating-linear-gradient(90deg,#ffd23f 0 9px,transparent 9px 16px)}
+#menucard h1{margin:8px 0 0;font-size:56px;line-height:.98;font-weight:900;
+  letter-spacing:1px;font-style:italic;text-transform:uppercase}
+#menucard h1 span{color:#ffd23f}
+#menucard .sub{margin:8px 0 4px;font-size:14px;line-height:1.5;opacity:.88}
+#menucard .label{font-size:11.5px;letter-spacing:1.6px;opacity:.72;margin:16px 0 8px}
+.startGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.startGrid button{min-height:62px;padding:10px 13px;text-align:left;border-radius:14px;
+  border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.055);color:#eef2f7;
+  display:flex;flex-direction:column;justify-content:center;gap:2px}
+.startGrid button b{font-size:15.5px;line-height:1.15}
+.startGrid button small{font-size:12px;opacity:.75;font-weight:600;line-height:1.25}
+.startGrid button.on{background:#ffd23f;border-color:#ffd23f;color:#171204}
+.startGrid button.on small{opacity:.8}
+#menucard .seg button{min-height:44px;border-radius:12px;font-size:13.5px;padding:8px 5px}
+#menucard .seg.wrap button{flex:1 1 21%}
+#menucard .swatch{width:40px;height:40px}
+.menuDetails{margin-top:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;
+  background:rgba(255,255,255,.04);padding:0 14px}
+.menuDetails summary{min-height:48px;display:flex;align-items:center;cursor:pointer;
+  font-weight:800;font-size:14.5px;list-style:none}
+.menuDetails summary::-webkit-details-marker{display:none}
+.menuDetails summary::after{content:"+";margin-left:auto;font-size:20px;color:#ffd23f;font-weight:900}
+.menuDetails[open] summary::after{content:"–"}
+.menuDetails .controls,.menuDetails .foot{margin-bottom:12px}
+.menuDetails #mpBox{padding-bottom:12px}
+#menuFoot{border-top:1px solid rgba(255,255,255,.14)}
+#startBtn{font-size:21px;letter-spacing:2px;text-transform:uppercase;
+  background:linear-gradient(180deg,#ffe066,#ffb703)}
+@media (max-width:760px){
+  #menu{align-items:flex-end;padding:8px;
+    padding-bottom:calc(8px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:linear-gradient(180deg,rgba(5,8,12,0),rgba(5,8,12,.55) 42%)}
+  #menucard{width:100%;max-height:calc(74dvh - max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    padding:16px 16px 12px;border-radius:20px}
+  #menucard h1{font-size:40px}
+  #menucard .sub{font-size:13px}
+  .routeStrip{font-size:9.5px;letter-spacing:1.1px;gap:6px}
+  .startGrid button{min-height:58px;padding:9px 11px}
+  .startGrid button b{font-size:14.5px}
+  #startBtn{font-size:19px;padding:15px}
+}
+@media (max-height:520px){
+  #menucard h1{font-size:34px}
+  #menucard .sub{display:none}
+  .routeStrip{display:none}
+}
+
+/* kierownica dotykowa po lewej; iOS: bez zaznaczania/calloutu przy trzymaniu */
+*{user-select:none!important;-webkit-user-select:none!important;-webkit-touch-callout:none!important}
+#hud,#touch{touch-action:none}
+#steerWheel{width:172px;height:172px;border-radius:50%;pointer-events:auto;touch-action:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;
+  background:radial-gradient(circle at 50% 42%,rgba(30,40,58,.55),rgba(8,12,20,.62) 72%);
+  border:2px solid rgba(255,255,255,.35);box-shadow:0 10px 28px rgba(0,0,0,.5)}
+#steerWheel.down{border-color:#ffd23f;box-shadow:0 0 0 3px rgba(255,210,63,.4),0 10px 28px rgba(0,0,0,.5)}
+#wheelSvg{width:146px;height:146px;pointer-events:none;will-change:transform}
+#wheelSvg .wheelRim{fill:none;stroke:#e8edf4;stroke-width:7}
+#wheelSvg .wheelInner{fill:rgba(16,24,38,.55);stroke:rgba(255,255,255,.25);stroke-width:1.5}
+#wheelSvg .wheelSpoke{stroke:#c8d2de;stroke-width:8;stroke-linecap:round}
+#wheelSvg .wheelHub{fill:#ffd23f;stroke:#171204;stroke-width:2}
+#wheelSvg .wheelMark{fill:#ffd23f}
+#steerWheel .lbl{position:absolute;bottom:7px;font-size:9.5px;font-weight:900;letter-spacing:1.6px;color:rgba(255,255,255,.85);pointer-events:none}
+@media (max-width:640px){#steerWheel{width:148px;height:148px}#wheelSvg{width:126px;height:126px}}
+@media (orientation:landscape) and (max-height:500px){#steerWheel{width:138px;height:138px}#wheelSvg{width:118px;height:118px}}
