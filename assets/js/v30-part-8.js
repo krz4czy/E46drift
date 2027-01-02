@@ -18,7 +18,10 @@
    cienie, odbicia, tryb foto (ogniskowa/przysłona/migawka, DOF).
    v31: surface detail (mikro normal/roughness, pęknięcia/łaty/kałuże
    jako decale, tani parallax) + jeden system cząstek GPU (dym opon,
-   kurz/żwir, spray, iskry, para z wydechu, deszcz/śnieg/liście). */
+   kurz/żwir, spray, iskry, para z wydechu, deszcz/śnieg/liście).
+   v32: fix czarnej sceny na części GPU — preserveDrawingBuffer,
+   watchdog czarnej klatki (post OFF -> render wprost -> proste
+   shadery), HalfFloat tylko ze wsparciem, odzysk kontekstu WebGL. */
 window.addEventListener("error",function(e){var d=document.getElementById("err");if(d){d.classList.remove("hidden");d.textContent="Błąd: "+(e.message||e.error);}});
 var $=function(id){return document.getElementById(id);};
 var clamp=function(v,a,b){return v<a?a:(v>b?b:v);};
@@ -32,7 +35,20 @@ function hash(n){var x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)
 
 /* ---------- renderer / scene ---------- */
 var canvas=$("game");
-var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,powerPreference:"high-performance"});
+/* v32: preserveDrawingBuffer — bez tego część przeglądarek/GPU oddaje
+   CZARNY canvas na zrzutach ekranu (i w trybie foto), mimo że HUD działa
+   i gra jedzie. alpha:false, żeby kompozytor nie mieszał czerni z tłem. */
+var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:false,
+  preserveDrawingBuffer:true,powerPreference:"high-performance"});
+/* v32: błąd kompilacji shadera (post albo wstrzyknięty detal powierzchni)
+   nie może zostawić czarnej sceny — oznaczamy i watchdog w renderScene
+   wyłącza post, a w razie potrzeby zdejmuje custom shadery z materiałów. */
+window.__shaderError=false;
+try{
+  if(renderer.debug)renderer.debug.onShaderError=function(){
+    window.__shaderError=true;
+  };
+}catch(e){}
 renderer.info.autoReset=false; /* liczymy całą klatkę (cień+bloom), reset ręcznie */
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -59,6 +75,14 @@ scene.add(sun);scene.add(sun.target);
    cień 1024, ruch/piesi z limitem, krótszy zasięg kafli/etykiet. */
 var IS_PHONE=("ontouchstart" in window)&&
   Math.min(screen.width||9999,screen.height||9999)<=540;
+/* v32 iOS Safari: bezpieczne domyślne. Post/bloom OFF w Auto (tylko jawne
+   włączenie przełącznikiem albo tryb foto), bez wstrzykiwania shaderów
+   detalu/erozji — dodatkowe varyingi (w tym mat3 = 3 sloty) przekraczały
+   limit MAX_VARYING_VECTORS iPhone'a przy materiałach PBR z cieniami,
+   co dawało niewidoczne tekstury / czarne materiały i crashe GPU. */
+var IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent||"")||
+  (navigator.platform==="MacIntel"&&(navigator.maxTouchPoints||0)>1);
+window.__isIOS=IS_IOS;
 var QUALITY={
   low:{pr:IS_PHONE?0.8:0.75,shadow:512,shadowExt:52,traffic:0.5,trafficCap:10,
     pedCap:7,tileR:380,labelR:360,bloom:false,far:1050,
@@ -84,16 +108,16 @@ var gfxRays="auto",gfxBlur="auto",gfxAo="auto",gfxSurf="auto",gfxPart="auto";
 var gradeSat=1,gradeContrast=1;
 function gfxAoOn(){
   if(window.__softwareGL)return false;
-  return gfxAo==="on"||(gfxAo==="auto"&&!IS_PHONE&&quality==="high");
+  return gfxAo==="on"||(gfxAo==="auto"&&!IS_PHONE&&!IS_IOS&&quality==="high");
 }
 function gradeActive(){return Math.abs(gradeSat-1)>0.01||Math.abs(gradeContrast-1)>0.01;}
 var gfxGuard={blurOff:false,postRaysOff:false,cloudOctDrop:0,surfDrop:0,partDrop:0};
 function gfxRaysOn(){
-  return gfxRays==="on"||(gfxRays==="auto"&&QUALITY[quality].rays);
+  return gfxRays==="on"||(gfxRays==="auto"&&!IS_IOS&&QUALITY[quality].rays);
 }
 function gfxBlurOn(){
   if(gfxGuard.blurOff)return false;
-  return gfxBlur==="on"||(gfxBlur==="auto"&&QUALITY[quality].blur);
+  return gfxBlur==="on"||(gfxBlur==="auto"&&!IS_IOS&&QUALITY[quality].blur);
 }
 function gfxPostRaysOn(){
   return gfxRaysOn()&&!gfxGuard.postRaysOff;
@@ -111,12 +135,14 @@ var SURF_WET={value:0},SURF_RAIN={value:0},SURF_TIME={value:0};
 function gfxSurfAmt(){
   if(window.__softwareGL)return 0;
   if(gfxSurf==="off")return 0;
+  if(IS_IOS&&gfxSurf==="auto")return 0; /* v32: iOS Auto = bez detalu shaderowego */
   var k=gfxSurf==="on"?1:(QUALITY[quality]||QUALITY.med).surf;
   return k*Math.pow(0.45,gfxGuard.surfDrop);
 }
 function gfxPartRate(){
   if(gfxPart==="off")return 0;
   var k=gfxPart==="on"?1.25:(QUALITY[quality]||QUALITY.med).part;
+  if(IS_IOS&&gfxPart==="auto")k=Math.min(k,0.7);
   if(window.__softwareGL)k*=0.35;
   return k*Math.pow(0.5,gfxGuard.partDrop);
 }
@@ -128,7 +154,7 @@ function applySurfaceQuality(){
   if(typeof decalMeshes!=="undefined")
     decalMeshes.forEach(function(m){m.visible=k>0.01;});
 }
-var ANISO=Math.min(renderer.capabilities.getMaxAnisotropy()||4,IS_PHONE?8:16);
+var ANISO=Math.min(renderer.capabilities.getMaxAnisotropy()||4,IS_IOS?4:(IS_PHONE?8:16));
 /* kamera cieni dopasowana do jakości: mniejszy zasięg = gęstsze texele,
    normalBias przeciw trądzikowi cieni na terenie i wstęgach dróg */
 function applyShadowQuality(){
@@ -358,8 +384,14 @@ function setupComposer(){
   composerTried=true; /* jedna próba: błąd nie może zapętlić klatek */
   if(!THREE.EffectComposer||!THREE.UnrealBloomPass||!THREE.OutputPass)return;
   try{
+    /* v32: HalfFloat RT bez EXT_color_buffer_(half_)float = czarny obraz
+       na części GPU mimo braku błędu JS. Bez wsparcia: zwykły RT 8-bit. */
+    var glc=renderer.getContext();
+    var halfOk=!!(glc.getExtension("EXT_color_buffer_half_float")||
+                  glc.getExtension("EXT_color_buffer_float"));
     var rt=new THREE.WebGLRenderTarget(viewW||innerWidth,viewH||innerHeight,
-      {samples:IS_PHONE?0:4,type:THREE.HalfFloatType});
+      {samples:IS_PHONE?0:(halfOk?2:4),
+       type:halfOk?THREE.HalfFloatType:THREE.UnsignedByteType});
     composer=new THREE.EffectComposer(renderer,rt);
     composer.addPass(new THREE.RenderPass(scene,camera));
     bloomPass=new THREE.UnrealBloomPass(
@@ -376,27 +408,181 @@ function setupComposer(){
   }catch(e){composer=null;bloomPass=null;gfxPass=null;}
 }
 var renderMsAcc=0,renderMsN=0;
+/* ---------- v32: watchdog czarnej klatki ----------
+   Objaw z urządzenia: HUD/menu widać, auto jedzie 50 km/h, a scena 3D
+   i tło garażu są CZARNE (post/shader/kontekst na części GPU). Co kilka
+   sekund próbkujemy piksele gotowej klatki (readPixels zaraz po renderze);
+   gdy w dzień / w garażu klatka jest praktycznie czarna, eskalujemy:
+   1) post OFF + render wprost, 2) zdjęcie wstrzykniętych shaderów
+   (erozja/detal powierzchni) + rozjaśnienie świateł i tła,
+   3) tone mapping OFF. Efekty zostają tam, gdzie działają. */
+var postDisabled=false,blackLevel=0,blackStreak=0,lastBlackCheck=0;
+var _pxBuf=new Uint8Array(4);
+function sampleFrame(){
+  var gl=renderer.getContext(),w=canvas.width,h=canvas.height;
+  if(!w||!h)return null;
+  var maxL=0,sum=0,n=0;
+  for(var gy=0;gy<8;gy++)for(var gx=0;gx<12;gx++){
+    var x=Math.min(w-1,Math.max(0,Math.round((gx+0.5)/12*w)));
+    var y=Math.min(h-1,Math.max(0,Math.round((gy+0.5)/8*h)));
+    gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,_pxBuf);
+    var l=Math.max(_pxBuf[0],_pxBuf[1],_pxBuf[2]);
+    if(l>maxL)maxL=l;
+    sum+=l;n++;
+  }
+  return{max:maxL,avg:n?sum/n:0};
+}
+function frameShouldBeBright(){
+  if(gameState==="menu")
+    return typeof garagePreview!=="undefined"&&!!garagePreview;
+  if(gameState!=="playing")return false;
+  if(typeof envState!=="undefined"&&envState)
+    return envState.sunElev>0.03||envState.night<0.45;
+  return true;
+}
+function stripCustomShaders(){
+  var seen=new Set();
+  var strip=function(root){
+    if(!root)return;
+    root.traverse(function(o){
+      var ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+      ms.forEach(function(m){
+        if(!m||seen.has(m))return;
+        seen.add(m);
+        if(m.userData&&(m.userData.__surf31||m.userData.__ero30)){
+          m.onBeforeCompile=function(){};
+          if(m.customProgramCacheKey)m.customProgramCacheKey=function(){return "v32safe";};
+          m.needsUpdate=true;
+        }
+      });
+    });
+  };
+  strip(scene);
+  if(typeof garageScene!=="undefined")strip(garageScene);
+  window.__safeShaders=true;
+  gfxSurf="off";gfxBlur="off";gfxRays="off";gfxAo="off";
+  gfxBlurAmt=0;gfxRaysAmt=0;
+  try{applySurfaceQuality();}catch(e){}
+}
+function escalateBlackFrame(usedComposer){
+  blackStreak=0;
+  if(blackLevel===0&&usedComposer){
+    blackLevel=1;postDisabled=true;
+    if(composer){try{composer.dispose&&composer.dispose();}catch(e){}}
+    composer=null;bloomPass=null;gfxPass=null;composerTried=true;
+    window.__postDisabled=true;
+    toast("⚙️ Grafika: tryb bezpieczny — wyłączam post-efekty");
+    if(gameState!=="menu")renderer.render(scene,camera);
+    return;
+  }
+  if(blackLevel<2){
+    blackLevel=2;postDisabled=true;window.__postDisabled=true;
+    if(composer){try{composer.dispose&&composer.dispose();}catch(e){}}
+    composer=null;bloomPass=null;gfxPass=null;composerTried=true;
+    stripCustomShaders();
+    renderer.shadowMap.enabled=false;
+    renderer.toneMappingExposure=1.3;
+    hemi.intensity=Math.max(hemi.intensity,1.1);
+    sun.intensity=Math.max(sun.intensity,2.6);
+    if(scene.background&&scene.background.isColor)
+      scene.background.setHex(0x87b5d9);
+    if(typeof garageScene!=="undefined"&&garageScene){
+      if(garageScene.background&&garageScene.background.isColor)
+        garageScene.background.setHex(0x1a2422);
+      if(garageScene.fog)garageScene.fog.density=0.006;
+    }
+    toast("⚙️ Grafika: tryb bezpieczny — proste shadery, bez cieni");
+    return;
+  }
+  if(blackLevel<3){
+    blackLevel=3;
+    renderer.toneMapping=THREE.NoToneMapping;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
+    stripCustomShaders();
+    toast("⚙️ Grafika: tryb awaryjny — bez tone mappingu");
+  }
+}
+function watchdogBlackFrame(usedComposer){
+  if(window.__shaderError&&!window.__shaderErrorHandled){
+    window.__shaderErrorHandled=true;
+    escalateBlackFrame(usedComposer);
+    return;
+  }
+  var now=performance.now();
+  if(now-lastBlackCheck<700)return;
+  if(!frameShouldBeBright())return;
+  lastBlackCheck=now;
+  var s=null;
+  try{s=sampleFrame();}catch(e){s=null;}
+  if(!s)return;
+  window.__frameLuma=s;
+  if(s.max<12&&s.avg<5){
+    blackStreak++;
+    if(blackStreak>=2||window.__shaderError)escalateBlackFrame(usedComposer);
+  }else{
+    blackStreak=0;
+    /* dłuższe odstępy, gdy obraz jest dobry — readPixels to synchronizacja */
+    lastBlackCheck=now+6000;
+  }
+}
+/* utrata kontekstu WebGL (presja pamięci na telefonie) też daje czerń
+   przy działającym HUD — pozwól przeglądarce przywrócić kontekst
+   i przebuduj programy/composer zamiast wisieć na czarnym canvasie */
+canvas.addEventListener("webglcontextlost",function(e){
+  e.preventDefault();
+  window.__ctxLost=true;
+  try{toast("⚙️ Grafika: odtwarzam kontekst WebGL…");}catch(err){}
+},false);
+canvas.addEventListener("webglcontextrestored",function(){
+  window.__ctxLost=false;
+  composer=null;bloomPass=null;gfxPass=null;composerTried=false;
+  blackStreak=0;lastBlackCheck=0;
+  var seen=new Set();
+  var upd=function(root){
+    if(!root)return;
+    root.traverse(function(o){
+      var ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+      ms.forEach(function(m){
+        if(m&&!seen.has(m)){seen.add(m);m.needsUpdate=true;}
+      });
+    });
+  };
+  upd(scene);
+  if(typeof garageScene!=="undefined")upd(garageScene);
+  renderer.shadowMap.needsUpdate=true;
+  resize();
+},false);
 function renderScene(){
   var t0=performance.now();
+  if(window.__ctxLost)return;
   if(gameState==="menu"&&typeof garageScene!=="undefined"&&garageScene){
     renderer.render(garageScene,garageCamera);
+    watchdogBlackFrame(false);
+    renderer.info.reset();
     return;
   }
   /* v30: composer tylko gdy bloom albo realnie działa rozmycie/promienie
-     (przy małej prędkości i bez słońca render wprost — zero kosztu) */
-  var bloomOn=QUALITY[quality].bloom&&!window.__noBloom;
-  var photoOn=(typeof photoMode!=="undefined"&&photoMode);
-  var postOn=gfxBlurAmt>0.0004||(bloomOn&&gfxRaysAmt>0.02)||photoOn||
-    gfxAoOn()||gradeActive();
-  if((photoOn||gfxAoOn())&&!window.__softwareGL)renderPhotoDepth();
+     (przy małej prędkości i bez słońca render wprost — zero kosztu);
+     v32: postDisabled (watchdog) wymusza render wprost na stałe */
+  var bloomOn=QUALITY[quality].bloom&&!window.__noBloom&&!postDisabled&&!IS_IOS;
+  var photoOn=(typeof photoMode!=="undefined"&&photoMode)&&!postDisabled;
+  var postOn=!postDisabled&&(gfxBlurAmt>0.0004||(bloomOn&&gfxRaysAmt>0.02)||
+    photoOn||gfxAoOn()||gradeActive());
+  if((photoOn||gfxAoOn())&&!window.__softwareGL&&!postDisabled)renderPhotoDepth();
+  var usedComposer=false;
   if((bloomOn||postOn)&&!window.__softwareGL&&gameState!=="menu"){
     if(!composer)setupComposer();
     if(composer){
       if(bloomPass)bloomPass.enabled=bloomOn;
-      try{composer.render();}
-      catch(e){composer=null;bloomPass=null;gfxPass=null;renderer.render(scene,camera);}
+      try{composer.render();usedComposer=true;}
+      catch(e){
+        postDisabled=true;window.__postDisabled=true;
+        composer=null;bloomPass=null;gfxPass=null;composerTried=true;
+        renderer.render(scene,camera);
+      }
     }else renderer.render(scene,camera);
   }else renderer.render(scene,camera);
+  watchdogBlackFrame(usedComposer);
   /* statystyki renderu do pauzy/debug: draw calle i trójkąty klatki */
   window.__drawCalls=renderer.info.render.calls;
   window.__triangles=renderer.info.render.triangles;
@@ -615,11 +801,12 @@ function applyPBR(mat,opt){
    chropowatość. Koszt: kilka oktaw value-noise tylko na pikselach
    gruntu, siła skalowana jakością (Niska 0.35 / Średnia 0.75 / Wysoka 1). */
 function applyErosion(mat,opt){
-  if(!mat||window.__softwareGL)return mat;
+  if(!mat||window.__softwareGL||window.__safeShaders||IS_IOS)return mat;
   opt=opt||{};
   var base=opt.amt!==undefined?opt.amt:1;
   var scale=opt.scale||0.055;
   var dirtAmt=opt.dirt!==undefined?opt.dirt:1;
+  mat.userData.__ero30=true;
   mat.onBeforeCompile=function(shader){
     shader.uniforms.uEroAmt={value:base*(QUALITY[quality]||QUALITY.med).ero};
     shader.uniforms.uEroScale={value:scale};
@@ -692,7 +879,7 @@ function applyErosion(mat,opt){
    jedzie z autem, nie płynie po karoserii). Siła z jakości/przełącznika. */
 var SURF_KIND={generic:0,road:1,wall:2,roof:3,terrain:4,car:5,paving:6,metal:7};
 function applySurfaceDetail(mat,opt){
-  if(!mat||window.__softwareGL||mat.userData.__surf31)return mat;
+  if(!mat||window.__softwareGL||window.__safeShaders||IS_IOS||mat.userData.__surf31)return mat;
   mat.userData.__surf31=true;
   opt=opt||{};
   var base=opt.amt!==undefined?opt.amt:1;
@@ -713,7 +900,7 @@ function applySurfaceDetail(mat,opt){
     shader.vertexShader=shader.vertexShader
       .replace("#include <common>",
         "#include <common>\nvarying vec3 vSurfW;varying vec3 vSurfN;"+
-        "varying vec3 vSurfL;varying vec3 vSurfLN;varying mat3 vSurfM;")
+        "varying vec3 vSurfL;varying vec3 vSurfLN;varying vec4 vSurfQ;")
       .replace("#include <worldpos_vertex>",[
         "#include <worldpos_vertex>",
         "vSurfL=position;vSurfLN=objectNormal;",
@@ -723,14 +910,38 @@ function applySurfaceDetail(mat,opt){
         " surfLP=instanceMatrix*surfLP;",
         " surfLN2=mat3(instanceMatrix)*surfLN2;",
         "#endif",
-        "vSurfW=(modelMatrix*surfLP).xyz;vSurfM=mat3(modelMatrix);",
+        "vSurfW=(modelMatrix*surfLP).xyz;",
+        /* v32: kwaternion rotacji modelu zamiast varying mat3 (3 sloty
+           varying -> 1); limit varyingów iPhone'a przy PBR+cieniach */
+        "mat4 sModel=modelMatrix;",
+        "#ifdef USE_INSTANCING",
+        " sModel=modelMatrix*instanceMatrix;",
+        "#endif",
+        "mat3 sRot=mat3(normalize(vec3(sModel[0])),",
+        " normalize(vec3(sModel[1])),normalize(vec3(sModel[2])));",
+        "float sTr=sRot[0][0]+sRot[1][1]+sRot[2][2];vec4 sQ;",
+        "if(sTr>0.0){float sS=sqrt(sTr+1.0)*2.0;",
+        " sQ=vec4((sRot[1][2]-sRot[2][1])/sS,(sRot[2][0]-sRot[0][2])/sS,",
+        " (sRot[0][1]-sRot[1][0])/sS,0.25*sS);}",
+        "else if(sRot[0][0]>sRot[1][1]&&sRot[0][0]>sRot[2][2]){",
+        " float sS=sqrt(1.0+sRot[0][0]-sRot[1][1]-sRot[2][2])*2.0;",
+        " sQ=vec4(0.25*sS,(sRot[0][1]+sRot[1][0])/sS,",
+        " (sRot[0][2]+sRot[2][0])/sS,(sRot[2][1]-sRot[1][2])/sS);}",
+        "else if(sRot[1][1]>sRot[2][2]){",
+        " float sS=sqrt(1.0+sRot[1][1]-sRot[0][0]-sRot[2][2])*2.0;",
+        " sQ=vec4((sRot[0][1]+sRot[1][0])/sS,0.25*sS,",
+        " (sRot[1][2]+sRot[2][1])/sS,(sRot[2][0]-sRot[0][2])/sS);}",
+        "else{float sS=sqrt(1.0+sRot[2][2]-sRot[0][0]-sRot[1][1])*2.0;",
+        " sQ=vec4((sRot[0][2]+sRot[2][0])/sS,(sRot[1][2]+sRot[2][1])/sS,",
+        " 0.25*sS,(sRot[1][0]-sRot[0][1])/sS);}",
+        "vSurfQ=normalize(sQ);",
         "vSurfN=normalize(mat3(modelMatrix)*surfLN2);"
       ].join("\n"));
     shader.fragmentShader=shader.fragmentShader
       .replace("#include <common>",[
         "#include <common>",
         "varying vec3 vSurfW;varying vec3 vSurfN;",
-        "varying vec3 vSurfL;varying vec3 vSurfLN;varying mat3 vSurfM;",
+        "varying vec3 vSurfL;varying vec3 vSurfLN;varying vec4 vSurfQ;",
         "uniform float uSurfAmt;uniform float uSurfScale;",
         "uniform float uSurfKind;uniform float uSurfLocal;",
         "uniform float uSurfPar;uniform float uSurfWet;uniform float uSurfTime;",
@@ -868,7 +1079,8 @@ function applySurfaceDetail(mat,opt){
         "   (0.16*uSurfAmt);",
         " if(uSurfLocal>0.5){",
         "  /* lakier: osie lokalne -> świat przez macierz modelu */",
-        "  sPertW=vSurfM*sPertW;",
+        "  sPertW=sPertW+2.0*cross(vSurfQ.xyz,",
+        "    cross(vSurfQ.xyz,sPertW)+vSurfQ.w*sPertW);",
         " }",
         " vec3 sPertV=(viewMatrix*vec4(sPertW,0.0)).xyz;",
         " normal=normalize(normal-sPertV);",
@@ -8404,7 +8616,7 @@ function updateEnvironment(dt){
   envSunDirW.copy(sunDir);
   u.uTime.value=performance.now()*0.001;
   u.uCover.value=clamp(weather.cloud,0,1);
-  u.uOct.value=Math.max(2,(QUALITY[quality]||QUALITY.med).cloudOct-gfxGuard.cloudOctDrop);
+  u.uOct.value=Math.min(IS_IOS?2:5,Math.max(2,(QUALITY[quality]||QUALITY.med).cloudOct-gfxGuard.cloudOctDrop));
   u.uRays.value=gfxRaysOn()?1:0;
   u.uCamXZ.value.set(camera.position.x,camera.position.z);
   u.uNight.value=envState.night;
@@ -11217,7 +11429,7 @@ function loadProgress(pct,msg){
   if(m&&msg)m.textContent=msg;
   if(sb&&sb.disabled)sb.textContent="⏳ Ładowanie… "+Math.round(55+pct*0.45)+"%";
 }
-window.__stats={version:"v31"};
+window.__stats={version:"v32"};
 function maybeEnableStart(){
   var sb=$("startBtn"),m=$("loadMsg");
   if(!sb)return;
